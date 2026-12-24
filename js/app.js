@@ -1,5 +1,5 @@
 (function () {
-  const { findPaper, searchTitle, citingPapers, nextLayer, LookupError } = openalex;
+  const { findPaper, searchTitle, citingPapers, nextLayer, sharedCitations, LookupError } = openalex;
   const { buildNetwork, hideUnclustered, shortCite, toCsv } = network;
   const { networkStats } = stats;
   const PAGES_PER_LOAD = 3; // 100 papers a page
@@ -225,7 +225,7 @@
     $('more').hidden = !state.nextPage && !state.added.some((a) => a.nextPage);
 
     $('filter').value = $('subject').value = $('layer').value = '';
-    fillFilters(); showLimits(); showStats();
+    fillFilters(); showLimits(); showStats(); loadShared();
     showSelected(); renderList();
   }
 
@@ -307,21 +307,64 @@
     if (state.size) hideUnclustered(state.net, state.size);
   }
 
-  /* The right-hand column: figures for whatever the map is showing now. */
-  function showStats() {
-    const s = networkStats(state.net, Math.max(1, state.size));
-    const share = (n, of) => (of ? `${fmt(n)} (${Math.round((n / of) * 100)}%)` : fmt(n));
-    const decimal = (n, places) => n.toLocaleString('en-GB', { maximumFractionDigits: places, minimumFractionDigits: places });
-    const fill = (id, rows) => $(id).replaceChildren(...rows.filter(Boolean).map(([name, value, note]) => {
+  const percent = (n, of) => (of ? `${((n / of) * 100).toLocaleString('en-GB', { maximumFractionDigits: 1 })}%` : '–');
+  function rows(id, list) {
+    $(id).replaceChildren(...list.filter(Boolean).map(([name, value, note]) => {
       const row = el('div'), term = el('dt', name);
       if (note) term.append(el('small', note));
       row.append(term, el('dd', value));
       return row;
     }));
+  }
+
+  /* How far the central articles are cited by the same papers. This counts every citing paper, not
+     only the ones loaded, so it's asked for separately, once for each set of articles. */
+  const shared = new Map();
+  const sharedKey = () => centres().map((c) => c.paper.id).sort().join(' ');
+  async function loadShared() {
+    const key = sharedKey(), had = shared.get(key);
+    if (centres().length < 2 || (had && !had.error)) return;
+    shared.set(key, { loading: true });
+    try {
+      shared.set(key, await sharedCitations(centres().map((c) => ({ id: c.paper.id, total: c.total }))));
+    } catch (e) {
+      shared.set(key, { error: e instanceof LookupError ? e.message : 'Something went wrong while counting these.' });
+    }
+    if (state.net && sharedKey() === key) showStats();
+  }
+  function showShared(onMap) {
+    const all = centres(), n = all.length, got = shared.get(sharedKey());
+    $('shared').classList.toggle('off', n < 2);
+    if (n < 2) {
+      $('shared-note').textContent = 'Add a second central article to see how many papers cite both. Drag a paper into the Central Article circle, or select it and choose “Add to the centre”.';
+      return rows('stats-shared', [['Papers citing both', '–'], ['Share of all citing papers', '–']]);
+    }
+    const those = n === 2 ? 'both' : `all ${['three', 'four', 'five', 'six'][n - 3] || n}`;
+    if (!got || got.loading || got.error) {
+      $('shared-note').textContent = got && got.error ? got.error : 'Counting…';
+      return rows('stats-shared', [[`Papers citing ${those}`, '–'], ['Share of all citing papers', '–']]);
+    }
+    $('shared-note').textContent = 'Counts every citing paper OpenAlex lists, not only those loaded here.';
+    const name = (id) => shortCite(all.find((c) => c.paper.id === id).paper);
+    rows('stats-shared', [
+      [`Papers citing ${those}`, fmt(got.all)],
+      ['Share of all citing papers', percent(got.all, got.any), `${fmt(got.all)} of the ${fmt(got.any)} that cite ${n === 2 ? 'either' : 'any of them'}`],
+      ...all.map((c) => [`Share of ${shortCite(c.paper)}’s citations`, percent(got.all, c.total), `${fmt(got.all)} of ${fmt(c.total)}`]),
+      ...got.pairs.map((p) => [`${name(p.ids[0])} and ${name(p.ids[1])}`, fmt(p.count), 'Papers citing this pair']),
+      [`Showing on the map now`, fmt(onMap), `Papers citing ${those}`],
+    ]);
+  }
+
+  /* The right-hand column: figures for whatever the map is showing now. */
+  function showStats() {
+    const s = networkStats(state.net, Math.max(1, state.size));
+    const share = (n, of) => (of ? `${fmt(n)} (${Math.round((n / of) * 100)}%)` : fmt(n));
+    const decimal = (n, places) => n.toLocaleString('en-GB', { maximumFractionDigits: places, minimumFractionDigits: places });
+    showShared(s.citingAllCentres);
     $('stats-scope').textContent = s.papers < s.loaded
       ? `For the ${fmt(s.papers)} of ${fmt(s.loaded)} loaded papers now showing. Central articles aren’t counted.`
       : `For all ${fmt(s.loaded)} papers on the map. Central articles aren’t counted.`;
-    fill('stats-network', [
+    rows('stats-network', [
       ['Papers', fmt(s.papers)],
       ...(state.depth > 1 ? s.layers.slice(0, state.depth).map((n, i) => [`Papers in layer ${i + 1}`, fmt(n)]) : []),
       s.centres > 1 && ['Central articles', fmt(s.centres)],
@@ -334,7 +377,7 @@
       ['Journals and other sources', fmt(s.journals)],
     ]);
     $('stats-cluster-note').textContent = `A cluster is a paper cited by at least ${fmt(Math.max(1, state.size))} ${state.size > 1 ? 'others' : 'other'} here, with the papers citing it.`;
-    fill('stats-clusters', [
+    rows('stats-clusters', [
       ['Clusters', fmt(s.clusters)],
       ['Largest cluster', fmt(s.largest), 'Citing papers'],
       ['Average cluster', decimal(s.clusterAverage, 1), 'Citing papers'],

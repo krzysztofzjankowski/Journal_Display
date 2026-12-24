@@ -3,6 +3,7 @@
 (function (root) {
   /* A cluster is a paper cited by at least `least` of the others showing, with the ones citing it. */
   function networkStats({ nodes, byId }, least = 1) {
+    const centres = nodes.filter((n) => n.isSeed);
     const papers = nodes.filter((n) => !n.isSeed && !n.hidden), shown = (id) => { const n = byId.get(id); return !n.isSeed && !n.hidden; };
     const citers = new Map(papers.map((n) => [n.id, [...n.citedBy].filter(shown)]));
     const near = new Map(papers.map((n) => [n.id, new Set([...n.neighbours].filter(shown))]));
@@ -32,7 +33,7 @@
     for (const h of hubs) for (const id of citers.get(h.id)) cites.set(id, (cites.get(id) || 0) + 1);
     const years = papers.map((n) => n.year).filter(Boolean).sort((a, b) => a - b), mid = years.length / 2;
     return {
-      papers: count, loaded: nodes.filter((n) => !n.isSeed).length, centres: nodes.filter((n) => n.isSeed).length,
+      papers: count, loaded: nodes.filter((n) => !n.isSeed).length, centres: centres.length,
       layers: [1, 2, 3].map((l) => papers.filter((n) => n.layer === l).length),
       citations, average: count ? citations / count : 0, density: count > 1 ? pairs / ((count * (count - 1)) / 2) : 0,
       years: years.length ? [years[0], years[years.length - 1]] : null,
@@ -44,6 +45,8 @@
       bridging: [...cites.values()].filter((c) => c > 1).length,
       groups: groups.length, largestGroup: Math.max(0, ...groups),
       clustering: open ? closed / open : 0,
+      // Papers showing that cite every article at the centre.
+      citingAllCentres: papers.filter((n) => centres.every((c) => c.citedBy.has(n.id))).length,
       top: ranked.slice(0, 5).map((n) => ({ paper: n, citers: citers.get(n.id).length })),
     };
   }

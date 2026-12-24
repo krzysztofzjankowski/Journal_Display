@@ -201,6 +201,8 @@ test('figures describe only the papers showing', () => {
   assert.equal(s.groups, 2); assert.equal(s.largestGroup, 4);
   assert.ok(Math.abs(s.clustering - 3 / 5) < 1e-9); // pairs around A: 3, around B: 1, around C: 1
   assert.equal(s.top[0].paper.id, 'A');
+  const two = build(p('S', [], 2000), [[p('A', ['S', 'T'], 2005), p('B', ['S'], 2006), p('C', ['T'], 2007)]], [p('T', [], 2001)]);
+  assert.equal(networkStats(two).citingAllCentres, 1); assert.equal(networkStats(two).centres, 2);
   assert.equal(networkStats(net, 2).clusters, 1);
   net.byId.get('C').hidden = true;
   const less = networkStats(net);

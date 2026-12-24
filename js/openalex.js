@@ -154,6 +154,21 @@
     return [...found.values()].sort(rank).slice(0, limit);
   }
 
-  root.openalex = { findPaper, searchTitle, citingPapers, nextLayer, LookupError };
+  /* How many papers, out of everything OpenAlex lists, cite several articles in common. `articles` is
+     a list of { id, total }, where `total` is how many papers cite that one. Returns how many cite all
+     of them, how many cite at least one, and with three or four articles, each pair. */
+  async function sharedCitations(articles, signal) {
+    const count = async (filter) => (await get('/works', { filter, per_page: 1, select: 'id' }, signal)).meta.count;
+    const citingAll = (list) => count(list.map((a) => 'cites:' + a.id).join(','));
+    if (articles.length === 2) {
+      const all = await citingAll(articles);
+      return { all, any: articles[0].total + articles[1].total - all, pairs: [] };
+    }
+    const pairs = articles.length > 4 ? [] : articles.flatMap((a, i) => articles.slice(i + 1).map((b) => [a, b]));
+    const [all, any, ...both] = await Promise.all([citingAll(articles), count('cites:' + articles.map((a) => a.id).join('|')), ...pairs.map(citingAll)]);
+    return { all, any, pairs: pairs.map(([a, b], i) => ({ ids: [a.id, b.id], count: both[i] })) };
+  }
+
+  root.openalex = { findPaper, searchTitle, citingPapers, nextLayer, sharedCitations, LookupError };
   if (typeof module !== 'undefined') module.exports = { toPaper, plain, firstSentence };
 })(typeof window !== 'undefined' ? window : globalThis);
