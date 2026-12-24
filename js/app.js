@@ -374,7 +374,7 @@
     showKey(keyDevelopment(s, Math.max(...centres().map((c) => c.total))));
     $('stats-scope').textContent = s.papers < s.loaded
       ? `For the ${fmt(s.papers)} of ${fmt(s.loaded)} loaded papers now showing. Central articles aren’t counted.`
-      : `For all ${fmt(s.loaded)} papers on the map. Central articles aren’t counted.`;
+      : `For all ${fmt(s.loaded)} papers loaded. Central articles aren’t counted.`;
     rows('stats-network', [
       ['Papers', fmt(s.papers)],
       ...(state.depth > 1 ? s.layers.slice(0, state.depth).map((n, i) => [`Papers in layer ${i + 1}`, fmt(n)]) : []),
@@ -394,6 +394,7 @@
       ['Papers bridging clusters', share(s.bridging, s.papers), 'Cite the main paper of two or more clusters'],
       ['Clustering coefficient', decimal(s.clustering, 2), 'From 0 to 1: how often two papers linked to the same paper are linked to each other'],
     ]);
+    $('ungrouped').textContent = `${fmt(s.unlinked)} ${s.unlinked === 1 ? 'article is' : 'articles are'} not grouped`;
     rows('stats-groups', [
       ['Connected groups', fmt(s.groups)],
       ['Largest connected group', share(s.largestGroup, s.papers)],
@@ -497,7 +498,8 @@
   for (const b of document.querySelectorAll('[data-example]')) b.onclick = () => { $('start-q').value = b.dataset.example; lookUp(b.dataset.example); };
   for (const r of document.querySelectorAll('[name=layout]')) r.onchange = () => {
     $('group-control').hidden = r.value !== 'network'; // journals only apply to the network
-    $('about-groups').hidden = r.value !== 'groups';
+    $('about-groups').hidden = $('ungrouped').hidden = r.value !== 'groups';
+    $('centre-key').hidden = r.value === 'groups';
     showSpread();
     map.setLayout(r.value);
   };

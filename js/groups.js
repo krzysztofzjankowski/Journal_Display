@@ -1,9 +1,10 @@
 /* Works out where papers go in the Groups view: a block for each
-   group, biggest first, with linked papers close together inside it. Papers linked to nothing
-   share a last block. Pure geometry; no drawing here. */
+   group, biggest first, with linked papers close together inside it. The central article and
+   papers linked to nothing are left out. Pure geometry; no drawing here. */
 (function (root) {
   const { board } = root.boxes || require('./boxes.js');
-  const GAP = 10, HEAD = 18, NAME = 82; // on screen: between blocks, for a name, and the width a name needs
+  const { linesFor } = root.journals || require('./journals.js');
+  const GAP = 10, LINE = 13, NAME = 148; // on screen: between blocks, for a line of a name, and the width a name needs
   const PAD = 16; // around the tiles in a block
 
   /* Places the best-linked paper first, then the ones linked to it, and so on outwards, each in the
@@ -41,18 +42,6 @@
     return trim(papers, spots);
   };
 
-  /* Rows of papers, about `want` across. */
-  function grid(papers, want) {
-    const spots = new Map();
-    let x = 0, y = 0, tall = 0;
-    for (const n of [...papers].sort((a, b) => (b.year || 0) - (a.year || 0) || b.citations - a.citations || a.id.localeCompare(b.id))) {
-      if (x && x + n.w > want) { x = 0; y += tall + 12; tall = 0; }
-      spots.set(n.id, [x + n.w / 2, y + n.h / 2]);
-      x += n.w + 12; tall = Math.max(tall, n.h);
-    }
-    return trim(papers, spots);
-  }
-
   /* Measures spots from the top left of the tiles they hold. */
   function trim(papers, spots) {
     const edge = (f) => papers.map((n) => f(n, spots.get(n.id)));
@@ -63,32 +52,33 @@
     };
   }
 
+  /* The paper cited by most others in its group, or by most in all literature if that's a tie. */
+  function mostCited(papers) {
+    const ids = new Set(papers.map((n) => n.id)), here = new Map(papers.map((n) => [n, [...n.citedBy].filter((id) => ids.has(id)).length]));
+    return [...papers].sort((a, b) => here.get(b) - here.get(a) || b.citations - a.citations || a.id.localeCompare(b.id))[0];
+  }
+
   /* `groups` is a list of lists of papers, biggest first. `width` and `height` are the space on
      screen; blocks are packed to suit its shape. */
-  function groupLayout(nodes, groups, { width = 1000, height = 700 } = {}) {
+  function groupLayout(groups, { width = 1000, height = 700 } = {}) {
     const shape = width / height, wide = Math.max(0.85, Math.min(1.2, Math.sqrt(shape)));
-    const linked = new Set(groups.flat()), seeds = nodes.filter((n) => n.isSeed);
-    const alone = nodes.filter((n) => !n.isSeed && !linked.has(n));
-    const parts = groups.map((papers, i) => ({ name: `Group ${i + 1}`, papers, ...cluster(papers, wide) }));
-    if (alone.length) {
-      const area = alone.reduce((t, n) => t + (n.w + 12) * (n.h + 12), 0);
-      parts.push({ name: 'Unlinked', papers: alone, ...grid(alone, Math.sqrt(area * 1.8)) });
-    }
-    const centre = { seeds: true, papers: seeds, ...row(seeds, 46) };
-    const area = [...parts, centre].reduce((t, p) => t + p.w * p.h, 0);
+    const parts = groups.map((papers, i) => ({ name: `Group ${i + 1}: ${mostCited(papers).title}`, papers, ...cluster(papers, wide) }));
+    const area = parts.reduce((t, p) => t + p.w * p.h, 0);
     let made;
     for (let k = Math.min(1, Math.sqrt((width * height) / area)); k > 0.02; k *= 0.92) {
-      made = pack(parts, centre, k, shape);
+      made = pack(parts, k, shape);
       if (made.w * k <= width && made.h * k <= height) break;
     }
     return { places: made.places, blocks: made.blocks };
   }
 
   /* Sets the blocks down one at a time, each touching those before it and as near the middle as it can get. */
-  function pack(parts, centre, k, shape) {
-    const gap = GAP / k, head = HEAD / k, least = parts.length <= 20 ? NAME / k : 0;
-    const boxes = [...parts.filter((p) => p.papers.length > 3), centre, ...parts.filter((p) => p.papers.length <= 3)]
-      .map((p) => ({ p, w: Math.max(p.w, p.seeds ? 134 / k : least), h: p.h + (p.seeds ? 24 / k : head) }));
+  function pack(parts, k, shape) {
+    const gap = GAP / k, least = parts.length <= 20 ? NAME / k : 0;
+    const boxes = parts.map((p) => {
+      const w = Math.max(p.w, least), head = (linesFor(`${p.name} (${p.papers.length})`, w * k) * LINE + 5) / k;
+      return { p, w, h: p.h + head, head };
+    });
     const set = [];
     const free = (x, y, b) => !set.some((o) => x < o.x + o.w + gap - 0.01 && x + b.w + gap - 0.01 > o.x && y < o.y + o.h + gap - 0.01 && y + b.h + gap - 0.01 > o.y);
     let x0 = 0, y0 = 0, x1 = 0, y1 = 0;
@@ -111,10 +101,10 @@
       y0 = Math.min(...set.map((o) => o.y)); y1 = Math.max(...set.map((o) => o.y + o.h));
     }
     const places = new Map(), blocks = [], mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-    for (const { p, x, y, w, h } of set) {
-      const left = x - mx + (w - p.w) / 2, top = y - my + (p.seeds ? 0 : head - PAD / 2);
+    for (const { p, x, y, w, h, head } of set) {
+      const left = x - mx + (w - p.w) / 2, top = y - my + head - PAD / 2;
       for (const [id, dx, dy] of p.spots) places.set(id, [left + dx, top + dy]);
-      if (!p.seeds) blocks.push({ name: p.name, x: x - mx, y: y - my, w, h, head, ids: p.papers.map((n) => n.id) });
+      blocks.push({ name: p.name, x: x - mx, y: y - my, w, h, head, ids: p.papers.map((n) => n.id) });
     }
     return { places, blocks, w: x1 - x0, h: y1 - y0 };
   }

@@ -48,7 +48,7 @@
   function createMap(canvas, { onSelect, onHover, onArrange, onCentre, topSpace, boxButton }) {
     const ctx = canvas.getContext('2d');
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
-    let nodes = [], links = [], seen = [], seenLinks = [], seed = null, byId = new Map();
+    let nodes = [], links = [], seen = [], seenLinks = [], seenSet = new Set(), seed = null, byId = new Map();
     let layout = 'network', byJournal = false, selected = null, hovered = null, matches = null;
     let transform = d3.zoomIdentity, width = 0, height = 0, theme = {}, touched = false;
     let years = [2000, 2020], columns = [], colour = null, labelOrder = [], queued = false;
@@ -90,7 +90,7 @@
     const yearOf = (n) => n.year || null;
     let ringYears = new Set(), laid = new Set(); // laid: the papers given places last time
     const yearsShowing = () => new Set(nodes.filter((n) => !n.hidden && !n.isSeed).map(yearOf));
-    const inLayout = (n) => (mode() === 'groups' ? n.isSeed || !n.hidden : mode() !== 'rings' || n.isSeed || (ringYears.has(yearOf(n)) && !(rec.spread && n.hidden && !rec.places.has(n.id))));
+    const inLayout = (n) => (mode() === 'groups' ? seenSet.has(n) : mode() !== 'rings' || n.isSeed || (ringYears.has(yearOf(n)) && !(rec.spread && n.hidden && !rec.places.has(n.id))));
 
     /* Notes the current places, or where tiles are heading if they're on their way. */
     function remember() {
@@ -185,8 +185,7 @@
       if (mode() === 'groups') {
         sets = connectedGroups({ nodes, byId });
         const name = (ids) => [...ids].sort().join(' '), had = new Set(rec.blocks.map((b) => name(b.ids)));
-        const linked = new Set(sets.flat()), alone = placed.filter((n) => !n.isSeed && !linked.has(n));
-        const now = new Set([...sets, ...(alone.length ? [alone] : [])].map((g) => name(g.map((n) => n.id))));
+        const now = new Set(sets.map((g) => name(g.map((n) => n.id))));
         sameSets = had.size === now.size && [...now].every((s) => had.has(s));
         // A tile moved within a group that has since changed goes where the new layout puts it.
         for (const b of rec.blocks) if (!now.has(name(b.ids))) for (const id of b.ids) rec.moved.delete(id);
@@ -207,7 +206,7 @@
       const before = { mids: rec.mids, blocks: rec.blocks };
       let places;
       const room = { width: Math.max(300, width - 48), height: Math.max(260, height - topSpace() - 100) };
-      if (sets) ({ places, blocks: rec.blocks } = groupLayout(placed, sets, room));
+      if (sets) ({ places, blocks: rec.blocks } = groupLayout(sets, room));
       else if (inBlocks()) ({ places, blocks: rec.blocks } = journalLayout(nodes, room));
       else {
         const anglesOf = (spots) => new Map([...spots].filter(([id]) => id !== seed.id).map(([id, [x, y]]) => [id, Math.atan2(y * wide, x / wide)]));
@@ -328,7 +327,7 @@
           m.x += (m.home[0] - m.x) * pull; m.y += (m.home[1] - m.y) * pull;
           m.vx = m.vy = 0;
         }
-      }).force('separate', separate(8, (d) => !d.hidden));
+      }).force('separate', separate(8, (d) => seenSet.has(d)));
     }
 
     /* Dragging. Tiles in the way are pushed aside and drift back once there's room;
@@ -485,8 +484,10 @@
     }
 
     function listSeen() {
-      seen = nodes.filter((n) => !n.hidden);
-      seenLinks = links.filter((l) => !l.source.hidden && !l.target.hidden);
+      // The Groups view shows only papers in a group, not the central article or unlinked papers.
+      seen = mode() === 'groups' ? connectedGroups({ nodes, byId }).flat() : nodes.filter((n) => !n.hidden);
+      seenSet = new Set(seen);
+      seenLinks = links.filter((l) => seenSet.has(l.source) && seenSet.has(l.target));
     }
 
     /* Call after changing `hidden` on any papers. While a slider is moving (`settled` false) tiles
@@ -494,7 +495,7 @@
     let tidied = new Set();
     function updateHidden(settled) {
       listSeen();
-      if (hovered && hovered.hidden) { hovered = null; onHover(null); }
+      if (hovered && !seenSet.has(hovered)) { hovered = null; onHover(null); }
       if (mode() === 'rings') {
         const now = yearsShowing();
         if (now.size !== ringYears.size || [...now].some((y) => !ringYears.has(y))) {
@@ -539,7 +540,7 @@
     }
 
     function fit(animate) {
-      if (!nodes.length || nodes[0].x == null || !width) return;
+      if (!seen.length || seen[0].x == null || !width) return;
       const spot = (n) => (gliding ? n.goal : [n.x, n.y]);
       let x0 = d3.min(seen, (n) => spot(n)[0] - n.w / 2), x1 = d3.max(seen, (n) => spot(n)[0] + n.w / 2);
       let y0 = d3.min(seen, (n) => spot(n)[1] - n.h / 2);
@@ -573,7 +574,7 @@
       ctx.clearRect(0, 0, width, height);
       if (!nodes.length || nodes[0].x == null) return;
       const { k } = transform;
-      const focus = hovered || selected;
+      const focus = hovered || (seenSet.has(selected) ? selected : null);
       const on = (n) => (matches && !n.isSeed && !matches.has(n.id) ? false : !focus || n === focus || n.isSeed || focus.citedBy.has(n.id) || dragged);
 
       ({ timeline: paintYears, rings: paintRings, journals: paintBlocks, groups: paintBlocks })[mode()]();
@@ -591,9 +592,8 @@
       const dim = (focus && !dragged) || matches ? 0.3 : 1;
       // With more than one article at the centre, links to the added ones stand out from the first's.
       const toAdded = (l) => l.spoke && l.source !== seed && l.target !== seed;
-      const apart = mode() === 'groups'; // lines to a central article would join the groups up again
-      if (!apart) stroke(seenLinks.filter((l) => l.spoke && !toAdded(l)), theme.edge, 0.35 * dim, 0.7);
-      if (!apart) stroke(seenLinks.filter(toAdded), theme.seed, 0.3 * dim, 0.9);
+      stroke(seenLinks.filter((l) => l.spoke && !toAdded(l)), theme.edge, 0.35 * dim, 0.7);
+      stroke(seenLinks.filter(toAdded), theme.seed, 0.3 * dim, 0.9);
       const between = seenLinks.filter((l) => !l.spoke);
       // The more lines there are, the fainter each one is.
       const faint = Math.min(0.8, 14 / Math.sqrt(between.length || 1)) * (layout === 'timeline' ? 0.55 : mode() === 'journals' ? 0.5 : 1);
@@ -650,8 +650,8 @@
         ctx.fillStyle = style; ctx.globalAlpha = alpha; ctx.fill(); ctx.globalAlpha = 1;
       };
       const arrows = (about) => {
-        if (!apart) heads(seenLinks.filter((l) => l.spoke && !toAdded(l)), theme['edge-strong'], 0.8 * dim, Math.min(7, 3 + k * 8), true);
-        if (!apart) heads(seenLinks.filter(toAdded), theme.seed, 0.6 * dim, Math.min(7, 3 + k * 8), true);
+        heads(seenLinks.filter((l) => l.spoke && !toAdded(l)), theme['edge-strong'], 0.8 * dim, Math.min(7, 3 + k * 8), true);
+        heads(seenLinks.filter(toAdded), theme.seed, 0.6 * dim, Math.min(7, 3 + k * 8), true);
         heads(between, theme['ink-soft'], 0.85 * dim, Math.min(9, 5 + k * 6));
         if (about) heads(seenLinks.filter((l) => l.target === about || (dragged && l.source === about)), theme.ink, about.isSeed ? 0.3 : 1, 9);
       };
@@ -664,7 +664,7 @@
       ctx.restore();
       if (inBlocks()) {
         placeBoxButton();
-        paintLabels(focus, apart ? on : (n) => n === focus || n.isSeed, // journal names matter more than papers'
+        paintLabels(focus, mode() === 'groups' ? on : (n) => n === focus || n.isSeed, // journal names matter more than papers'
           k, paintBlockNames());
         return;
       }
@@ -696,8 +696,10 @@
         const most = Math.max(1, Math.min(3, Math.floor((head - 2) / (size * 1.12))));
         const tail = ` (${b.count})`, lines = [''];
         let name = b.name + tail;
-        if (mode() === 'groups' && wide(name) > w) name = String(b.count); // a small group gets only its size
-        if (mode() === 'groups' && wide(name) > w + 8) continue;
+        if (mode() === 'groups' && w < 90) { // no room for a title
+          name = [name.replace(/:.*(?= \(\d+\)$)/, ''), String(b.count)].find((t) => wide(t) <= w + 8);
+          if (!name) continue;
+        }
         for (const word of name.split(' ')) {
           const joined = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + word : word;
           if (wide(joined) <= w || !lines[lines.length - 1]) lines[lines.length - 1] = joined; else lines.push(word);
@@ -856,7 +858,7 @@
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const n of first) {
         if (placed.length - taken.length >= 10) break;
-        if (n.hidden || !on(n) || n.w * k > 62) continue;
+        if (!seenSet.has(n) || !on(n) || n.w * k > 62) continue;
         const [cx, cy] = transform.apply([n.x, n.y]);
         if (cx < 0 || cx > width || cy < 0 || cy > height) continue;
         const strong = n === focus || n.isSeed;
@@ -1028,6 +1030,7 @@
       hovered = null; onHover(null);
       if (!seed) return;
       rec = recordFor(recordKey());
+      listSeen(); tidied = new Set(seen);
       onArrange(rec.arranged);
       const view = views[mode()];
       touched = !!(view && view.touched);

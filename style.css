@@ -106,6 +106,7 @@ header > .open-settings { margin-left: auto; }
 .layout input:checked + span { background: var(--action); color: var(--on-action); font-weight: 600; }
 .layout input:focus-visible + span { outline: 3px solid var(--seed); outline-offset: 2px; }
 .depth, .least, .years, .group { height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 10px; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
+#ungrouped { height: 38px; align-items: center; padding: 0 4px; font-weight: 600; color: var(--ink-soft); }
 .group { gap: 7px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .group input { width: 16px; height: 16px; margin: 0; accent-color: var(--action); }
 .depth label, .least label { font-weight: 600; white-space: nowrap; }

@@ -118,6 +118,6 @@
     return { places, blocks, tall: Math.max(...up) + foot };
   }
 
-  root.journals = { journalLayout };
-  if (typeof module !== 'undefined') module.exports = { journalLayout };
+  root.journals = { journalLayout, linesFor };
+  if (typeof module !== 'undefined') module.exports = { journalLayout, linesFor };
 })(typeof window !== 'undefined' ? window : globalThis);
