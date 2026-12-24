@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => n.toLocaleString('en-GB');
 
-  const state = { seed: null, papers: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [], least: 0 };
+  const state = { seed: null, papers: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [], least: 0, years: [], from: null, to: null };
   let request = null, previewed = null, citingTimer = 0;
 
   const map = createMap($('map'), {
@@ -171,7 +171,7 @@
   function refresh() {
     state.net = buildNetwork(state.seed, [state.papers, ...state.outer.slice(0, state.depth - 1)]);
     state.selected = null;
-    markHidden();
+    setYears(); markHidden();
     const [from, to] = map.setData(state.net);
     $('year-from').textContent = from; $('year-to').textContent = to;
 
@@ -188,17 +188,44 @@
     $('more').hidden = !state.nextPage;
 
     $('filter').value = $('subject').value = $('layer').value = '';
-    fillFilters(); showLeast();
+    fillFilters(); showLimits();
     showSelected(); renderList();
   }
 
-  function showLeast() {
-    const n = state.least, label = !n ? 'All' : n >= 1000 ? '1,000+' : fmt(n);
-    $('least-value').textContent = label;
+  /* Sets the year slider's stops to the years of the loaded papers, keeping the chosen years. */
+  function setYears() {
+    const years = state.years = [...new Set(state.net.nodes.filter((n) => !n.isSeed && n.year).map((n) => n.year))].sort((a, b) => a - b);
+    let low = state.from == null ? 0 : years.findIndex((y) => y >= state.from);
+    let high = state.to == null ? years.length - 1 : years.findLastIndex((y) => y <= state.to);
+    // A range with none of this article's papers in it would leave an empty map, so start afresh.
+    if (low < 0 || high < low) { state.from = state.to = null; low = 0; high = years.length - 1; }
+    $('year-low').max = $('year-high').max = Math.max(1, years.length - 1);
+    $('year-low').value = low; $('year-high').value = Math.max(0, high);
+    $('years').hidden = years.length < 2;
+  }
+
+  /* Updates the text beside the sliders, and the note saying what they hide. */
+  function showLimits() {
+    const n = state.least;
+    $('least-value').textContent = !n ? 'All' : n >= 1000 ? '1,000+' : fmt(n);
     $('least').setAttribute('aria-valuetext', n ? `Cited at least ${fmt(n)} times` : 'All papers');
-    const note = $('least-note');
-    note.hidden = !n || !state.net;
-    if (!note.hidden) note.textContent = `${fmt(papers().length)} of the ${fmt(state.net.nodes.length - 1)} loaded papers are cited at least ${fmt(n)} ${n === 1 ? 'time' : 'times'}. The rest are hidden.`;
+
+    const last = state.years.length - 1, low = +$('year-low').value, high = +$('year-high').value;
+    const from = state.years[low], to = state.years[high];
+    if (last > 0) {
+      $('years-value').textContent = from === to ? from : `${from}\u2013${to}`;
+      $('year-low').setAttribute('aria-valuetext', String(from)); $('year-high').setAttribute('aria-valuetext', String(to));
+      $('years').style.setProperty('--low', low / last); $('years').style.setProperty('--high', high / last);
+    }
+
+    const limited = state.from != null || state.to != null, note = $('limits-note');
+    note.hidden = !state.net || (!n && !limited);
+    if (note.hidden) return;
+    const rules = [];
+    if (limited) rules.push(from === to ? `from ${from}` : `from ${from} to ${to}`);
+    if (n) rules.push(`cited at least ${fmt(n)} ${n === 1 ? 'time' : 'times'}`);
+    const undated = limited ? state.net.nodes.filter((p) => !p.isSeed && !p.year).length : 0;
+    note.textContent = `${fmt(papers().length)} of the ${fmt(state.net.nodes.length - 1)} loaded papers are ${rules.join(' and ')}. The rest are hidden${undated ? `, including ${fmt(undated)} with no date` : ''}.`;
   }
 
   /* Lists the subjects and layers now showing, keeping the current choice where it still applies. */
@@ -219,9 +246,12 @@
 
   const papers = () => state.net.nodes.filter((n) => !n.isSeed && !n.hidden);
 
-  /* Papers cited fewer times than the slider asks for are left out. The article itself always stays. */
+  /* Leaves out papers cited too little or outside the chosen years. The article itself always stays.
+     Undated papers show only while every year does. */
   function markHidden() {
-    for (const n of state.net.nodes) n.hidden = !n.isSeed && n.citations < state.least;
+    const { from, to, least } = state;
+    const outside = (n) => (from != null && !(n.year >= from)) || (to != null && !(n.year && n.year <= to));
+    for (const n of state.net.nodes) n.hidden = !n.isSeed && (n.citations < least || outside(n));
   }
 
   function card(p) {
@@ -315,25 +345,42 @@
   /* Even steps of the slider cover small numbers finely and large ones coarsely. */
   const STEPS = [0, 1, 2, 3, 4, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500, 600, 750, 1000];
   $('least').max = STEPS.length - 1; $('least').value = 0;
-  let leastFrame = 0;
-  $('least').oninput = () => {
-    state.least = STEPS[+$('least').value];
-    if (!state.net) return showLeast();
-    cancelAnimationFrame(leastFrame);
-    leastFrame = requestAnimationFrame(() => {
-      markHidden(); showLeast();
-      if (state.selected && state.selected.hidden) select(null);
-      map.updateHidden(false);
-    });
-  };
-  $('least').onchange = () => {
-    if (!state.net) return;
-    cancelAnimationFrame(leastFrame);
-    markHidden(); showLeast();
+  /* The sliders hide papers as they move; the lists are rebuilt once they stop. */
+  let sliderFrame = 0;
+  const hidePapers = (settled) => {
+    markHidden(); showLimits();
     if (state.selected && state.selected.hidden) select(null);
-    map.updateHidden(true); fillFilters(); renderList();
+    map.updateHidden(settled);
+    if (settled) { fillFilters(); renderList(); }
   };
-  showLeast();
+  const slider = (id, read) => {
+    $(id).oninput = () => {
+      read();
+      if (!state.net) return showLimits();
+      cancelAnimationFrame(sliderFrame);
+      sliderFrame = requestAnimationFrame(() => hidePapers(false));
+    };
+    $(id).onchange = () => { if (state.net) { cancelAnimationFrame(sliderFrame); hidePapers(true); } };
+  };
+  slider('least', () => { state.least = STEPS[+$('least').value]; });
+  // Each dot stops at the other, so they can meet on a single year but not cross. Dragging from
+  // where they meet moves whichever dot suits the direction, as only one of them can be on top.
+  let met = null;
+  for (const id of ['year-low', 'year-high']) {
+    $(id).addEventListener('pointerdown', () => { met = $('year-low').value === $('year-high').value ? +$(id).value : null; });
+    slider(id, () => {
+      const at = +$(id).value;
+      let low = id === 'year-low' ? at : +$('year-low').value, high = id === 'year-high' ? at : +$('year-high').value;
+      if (met != null) { low = Math.min(at, met); high = Math.max(at, met); }
+      else if (id === 'year-low') low = Math.min(low, high);
+      else high = Math.max(low, high);
+      $('year-low').value = low; $('year-high').value = high;
+      state.from = low === 0 ? null : state.years[low];
+      state.to = high === state.years.length - 1 ? null : state.years[high];
+    });
+  }
+  window.addEventListener('pointerup', () => { met = null; });
+  showLimits();
   $('filter').oninput = $('subject').onchange = $('layer').onchange = $('sort').onchange = renderList;
   $('csv').onclick = () => {
     const url = URL.createObjectURL(new Blob([toCsv(state.visible)], { type: 'text/csv' }));

@@ -85,12 +85,27 @@ header > button { margin-left: auto; }
 .layout span { display: block; padding: 6px 12px; border-radius: 3px; cursor: pointer; }
 .layout input:checked + span { background: var(--action); color: var(--on-action); font-weight: 600; }
 .layout input:focus-visible + span { outline: 3px solid var(--seed); outline-offset: 2px; }
-.depth, .least, .group { height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 10px; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
+.depth, .least, .years, .group { height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 10px; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
 .group { gap: 7px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .group input { width: 16px; height: 16px; margin: 0; accent-color: var(--action); }
 .depth label, .least label { font-weight: 600; white-space: nowrap; }
 .least input { width: 90px; margin: 0; accent-color: var(--action); cursor: pointer; }
 .least output { min-width: 50px; font-variant-numeric: tabular-nums; text-align: right; }
+.years[hidden] { display: none; }
+.years b { font-weight: 600; }
+.years output { min-width: 76px; font-variant-numeric: tabular-nums; text-align: right; }
+/* Two sliders share one track. Only their dots take the pointer, so both can be reached. */
+.pair { position: relative; display: block; width: 150px; height: 20px; }
+.pair::before, .pair::after { content: ""; position: absolute; top: 7px; height: 6px; border-radius: 3px; }
+.pair::before { left: 0; right: 0; background: var(--wash); border: 1px solid var(--edge); }
+.pair::after { left: calc(8px + (100% - 16px) * var(--low, 0)); right: calc(8px + (100% - 16px) * (1 - var(--high, 1))); background: var(--action); }
+.pair input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 20px; margin: 0; background: none; appearance: none; -webkit-appearance: none; pointer-events: none; outline: none; }
+.pair input::-webkit-slider-runnable-track { height: 20px; background: none; }
+.pair input::-moz-range-track { height: 20px; background: none; }
+.pair input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: 2px; border: 0; border-radius: 50%; background: var(--action); cursor: pointer; pointer-events: auto; }
+.pair input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--action); cursor: pointer; pointer-events: auto; }
+.pair input:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--seed); outline-offset: 2px; }
+.pair input:focus-visible::-moz-range-thumb { outline: 3px solid var(--seed); outline-offset: 2px; }
 .track { display: block; width: 92px; }
 .track input { display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--action); cursor: pointer; }
 .stops { display: flex; justify-content: space-between; padding: 0 5px; font-size: 11px; line-height: 12px; }
