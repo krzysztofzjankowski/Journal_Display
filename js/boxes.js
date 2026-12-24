@@ -40,8 +40,9 @@
   }
 
   /* `at` says where each tile is now. Returns where each should go: boxes packed together, papers
-     in two boxes between them, and everything else left alone unless a box needs its place. */
-  function boxLayout(nodes, at, boxes, allowed = () => true) {
+     in two boxes between them, and everything else left alone unless a box needs its place. `loose`
+     are papers coming out of a box, which must also fit in among the ones already there. */
+  function boxLayout(nodes, at, boxes, allowed = () => true, loose = new Set()) {
     const byId = new Map(nodes.map((n) => [n.id, n])), reach = Math.max(...nodes.map((n) => Math.max(n.w, n.h))) + GAP;
     const places = new Map(), boxed = board(reach), all = board(reach);
     const place = (n, x, y, inBox) => { places.set(n.id, [x, y]); all.put(n, x, y); if (inBox) boxed.put(n, x, y); };
@@ -82,9 +83,12 @@
     const rest = nodes.filter((n) => !n.isSeed && !places.has(n.id)), moving = [];
     for (const n of rest) {
       const [x, y] = at.get(n.id);
-      if (boxed.clear(n, x, y, MARGIN)) place(n, x, y, false); else moving.push(n);
+      if (!loose.has(n.id) && boxed.clear(n, x, y, MARGIN)) place(n, x, y, false); else moving.push(n);
     }
-    for (const n of moving) place(n, ...nearest(...at.get(n.id), 14, (px, py) => allowed(n, px, py) && all.clear(n, px, py) && boxed.clear(n, px, py, MARGIN)), false);
+    // Those whose own spot is still free take it before the others go looking for one.
+    const free = (n) => { const [x, y] = at.get(n.id); return allowed(n, x, y) && all.clear(n, x, y, -4) && boxed.clear(n, x, y, MARGIN); };
+    const stuck = moving.filter((n) => !loose.has(n.id) || !free(n) || place(n, ...at.get(n.id), false));
+    for (const n of stuck) place(n, ...nearest(...at.get(n.id), 14, (px, py) => allowed(n, px, py) && all.clear(n, px, py) && boxed.clear(n, px, py, MARGIN)), false);
     return places;
   }
 

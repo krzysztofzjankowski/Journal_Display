@@ -58,11 +58,12 @@
        `mids` is how far out each year's ring was when its papers were last placed, and `angles`
        the direction each paper takes when every year is showing. `boxes` holds the papers boxed up
        with the ones citing them. `spread` means the papers showing have been spread out to fill the
-       map, leaving no places for hidden ones. */
+       map, leaving no places for hidden ones. `rest` is where tiles go back to when a box is undone, and
+       `tidy` means nothing but boxes has changed the automatic layout. */
     const records = new Map();
     let rec = null;
     const storeKey = (id) => 'citation-map-sized:' + id;
-    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null, centres: '', boxes: [], spread: false });
+    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null, centres: '', boxes: [], rest: new Map(), tidy: false, spread: false });
 
     const recordKey = () => seed.id + (grouped ? ':journals' : '');
     const mode = () => (layout === 'timeline' ? 'timeline' : grouped ? 'journals' : 'rings');
@@ -72,7 +73,7 @@
         const r = blank();
         try {
           const kept = JSON.parse(sessionStorage.getItem(storeKey(id)));
-          if (kept) Object.assign(r, { arranged: true, spread: !!kept.spread, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, centres: kept.centres || '', boxes: (kept.boxes || []).map(([hub, pins]) => ({ hub, pins: new Map(pins) })), blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
+          if (kept) Object.assign(r, { arranged: true, spread: !!kept.spread, tidy: !!kept.tidy, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, centres: kept.centres || '', boxes: (kept.boxes || []).map(([hub, pins, colour = 0, moved = false]) => ({ hub, pins: new Map(pins), colour, moved })), rest: new Map(kept.rest), blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
         } catch { /* storage blocked or unreadable: start fresh */ }
         records.set(id, r);
       }
@@ -96,7 +97,7 @@
         rec.places.set(n.id, [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
       }
       if (!rec.arranged) return;
-      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ spread: rec.spread, wide: rec.wide, rings: rec.rings, centre: rec.centre, centres: rec.centres, boxes: rec.boxes.map((b) => [b.hub, [...b.pins]]), blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
+      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ spread: rec.spread, tidy: rec.tidy, wide: rec.wide, rings: rec.rings, centre: rec.centre, centres: rec.centres, boxes: rec.boxes.map((b) => [b.hub, [...b.pins], b.colour, b.moved]), rest: [...rec.rest], blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
     }
 
     const sim = d3.forceSimulation().stop().on('tick', draw).on('end', finish);
@@ -183,7 +184,9 @@
       }
 
       // Stretch the rings to the shape of the window. A layout someone has made keeps its shape.
-      const wide = rec.arranged ? rec.wide : Math.max(0.65, Math.min(1.45, Math.sqrt((width || 1) / (height || 1))));
+      const own = rec.arranged && !rec.tidy; // a layout someone has made, not just boxed
+      rec.rest = new Map(); // tiles have new places to go back to
+      const wide = own ? rec.wide : Math.max(0.65, Math.min(1.45, Math.sqrt((width || 1) / (height || 1))));
       const before = { mids: rec.mids, blocks: rec.blocks };
       let places;
       if (grouped) ({ places, blocks: rec.blocks } = journalLayout(nodes, { width: Math.max(300, width - 48), height: Math.max(260, height - topSpace() - 100) }));
@@ -191,15 +194,16 @@
         const anglesOf = (spots) => new Map([...spots].filter(([id]) => id !== seed.id).map(([id, [x, y]]) => [id, Math.atan2(y * wide, x / wide)]));
         const all = placed.length === nodes.length;
         // With some years left out, papers still take roughly the direction they have on the full map.
-        if (!rec.arranged && !all && !(rec.angles && nodes.every((n) => n.isSeed || rec.angles.has(n.id)))) rec.angles = anglesOf(ringLayout(nodes, { wide }).places);
-        const known = rec.arranged ? anglesOf(rec.places) : all ? null : rec.angles;
+        if (!own && !all && !(rec.angles && nodes.every((n) => n.isSeed || rec.angles.has(n.id)))) rec.angles = anglesOf(ringLayout(nodes, { wide }).places);
+        const known = own ? anglesOf(rec.places) : all ? null : rec.angles;
         ({ places, rings: rec.rings, centre: rec.centre } = ringLayout(placed, { wide, known, even: rec.spread, last: new Set(rec.spread ? liveBoxes().flatMap((b) => b.ids) : []) }));
-        if (all && !rec.arranged) rec.angles = anglesOf(places);
+        if (all && !own) rec.angles = anglesOf(places);
         rec.mids = new Map([...before.mids, ...rec.rings.map((r) => [r.year, r.mid])]);
       }
       rec.wide = wide;
 
-      const held = rec.arranged ? placed.filter((n) => rec.moved.has(n.id) && rec.places.has(n.id) && (grouped || !n.isSeed)) : [];
+      const liveHubs = new Set(liveBoxes().map((b) => b.hub));
+      const held = rec.arranged ? placed.filter((n) => rec.moved.has(n.id) && rec.places.has(n.id) && (grouped || !n.isSeed) && (liveHubs.has(n.id) || !rec.boxes.some((b) => b.hub === n.id && !b.moved))) : [];
       for (const n of placed) n.goal = places.get(n.id);
       if (!grouped && liveBoxes().length) {
         const at = new Map(placed.map((n) => [n.id, n.goal]));
@@ -240,27 +244,56 @@
     /* The boxes with something to show, each with the papers now showing that cite its hub. */
     const showing = (n) => n && !n.isSeed && !n.hidden && inLayout(n);
     const citersOf = (n) => [...n.citedBy].filter((id) => showing(byId.get(id)));
-    const liveBoxes = () => (mode() !== 'rings' ? [] : rec.boxes.map((b, i) => ({ ...b, box: b, colour: i % 6, n: byId.get(b.hub) }))
+    const liveBoxes = () => (mode() !== 'rings' ? [] : rec.boxes.map((b) => ({ ...b, box: b, n: byId.get(b.hub) }))
       .filter((b) => showing(b.n)).map((b) => ({ ...b, ids: citersOf(b.n) })).filter((b) => b.ids.length));
 
     /* Sets every tile's goal so the boxes are packed and clear of everything else. */
-    function settleBoxes(at) {
+    function settleBoxes(at, loose) {
       const goals = boxLayout(nodes.filter((n) => n.isSeed || showing(n)), at, liveBoxes(),
-        (n, x, y) => Math.hypot(x / rec.wide, y * rec.wide) > rec.centre + Math.hypot(n.w, n.h) * 0.45);
+        (n, x, y) => Math.hypot(x / rec.wide, y * rec.wide) > rec.centre + Math.hypot(n.w, n.h) * 0.45, loose);
+      for (const [id, [x, y]] of goals) {
+        const from = at.get(id);
+        if (!rec.rest.has(id) && Math.hypot(x - from[0], y - from[1]) > 0.05) rec.rest.set(id, from.slice());
+      }
       for (const n of nodes) n.goal = goals.get(n.id) || at.get(n.id) || [n.x, n.y];
     }
-    function resettle(at) {
+    function resettle(at, loose) {
       for (const n of nodes) n.fx = n.fy = null;
       sim.alphaTarget(0);
-      settleBoxes(at);
-      glide(); run();
+      settleBoxes(at, loose);
+      glide(); remember(); run();
+    }
+
+    /* Settles the boxes again after some papers have left them: anything no longer in a box, or in
+       the way of one, goes back to its own place. */
+    function release() {
+      const live = liveBoxes(), held = new Set([...rec.boxes.map((b) => b.hub), ...live.flatMap((b) => b.ids)]);
+      const loose = new Set([...rec.rest.keys()].filter((id) => !held.has(id)));
+      resettle(new Map(nodes.map((n) => [n.id, loose.has(n.id) ? rec.rest.get(n.id) : [n.x, n.y]])), loose);
+    }
+
+    const isBoxed = (n) => rec.boxes.some((b) => b.hub === n.id);
+    function unbox(n) {
+      if (gliding) finish();
+      if (!rec.boxes.find((b) => b.hub === n.id).moved) rec.moved.delete(n.id);
+      rec.boxes = rec.boxes.filter((b) => b.hub !== n.id);
+      hovered = null; onHover(null);
+      release();
+      if (rec.boxes.length) return;
+      rec.rest = new Map();
+      if (!rec.tidy) return;
+      rec.arranged = rec.tidy = false; onArrange(false); // back to the automatic layout
+      try { sessionStorage.removeItem(storeKey(recordKey())); } catch { /* storage blocked */ }
     }
 
     /* Boxes a paper up with everything citing it. */
     function boxUp(n) {
       if (gliding) finish();
-      rec.boxes = [...rec.boxes.filter((b) => b.hub !== n.id), { hub: n.id, pins: new Map() }];
+      if (!rec.arranged) rec.tidy = true;
+      const used = rec.boxes.map((b) => b.colour), colour = used.length < 6 ? d3.range(6).find((c) => !used.includes(c)) : used.length % 6;
+      rec.boxes = [...rec.boxes, { hub: n.id, pins: new Map(), colour, moved: rec.moved.has(n.id) }];
       rec.moved.add(n.id);
+      if (!rec.rest.has(n.id)) rec.rest.set(n.id, [n.x, n.y]);
       rec.arranged = true; onArrange(true);
       hovered = null; onHover(null);
       resettle(new Map(nodes.map((m) => [m.id, [m.x, m.y]])));
@@ -307,7 +340,7 @@
       for (const m of carried) { m.fx = m.x += dx; m.fy = m.y += dy; m.home = [m.x, m.y]; }
       if (!n.isSeed) {
         const boxed = new Set(liveBoxes().flatMap((b) => [b.hub, ...b.ids])); // these stay with their box
-        for (const id of n.neighbours) {
+        if (!boxed.has(n.id)) for (const id of n.neighbours) {
           const m = byId.get(id);
           if (!m.isSeed && !boxed.has(id)) { m.home[0] += dx * 0.3; m.home[1] += dy * 0.3; }
         }
@@ -347,7 +380,12 @@
         if (joins || leaves) onCentre(n, joins);
         return;
       }
-      const live = liveBoxes();
+      const live = liveBoxes(), inBox = new Set(live.flatMap((b) => [b.hub, ...b.ids]));
+      if (!inBox.has(dragged.id)) rec.tidy = false;
+      for (const m of nodes) { // tiles moved by hand, or that leant after one, have a new place of their own
+        const [x, y] = m === dragged ? [m.x, m.y] : m.home, was = before.spots.get(m.id);
+        if (!inBox.has(m.id) && rec.rest.has(m.id) && Math.hypot(x - was[0], y - was[1]) > 0.5) rec.rest.set(m.id, [x, y]);
+      }
       if (live.length) {
         // Put the boxes straight again: a tile moved within its box keeps its new spot there.
         const n = dragged, at = new Map(nodes.map((m) => [m.id, m === n || carried.includes(m) ? [m.x, m.y] : m.home]));
@@ -460,7 +498,7 @@
       if (layout === 'timeline') return applyForces();
       if (changed && mode() === 'rings' && rec.boxes.length) { // what belongs in the boxes has changed
         if (gliding) finish();
-        return resettle(new Map(nodes.map((n) => [n.id, [n.x, n.y]])));
+        return release();
       }
       if (back.size && rec.arranged) {
         // Something may have been dragged into a returning paper's place, so let it find room beside it.
@@ -711,11 +749,17 @@
       const previewLeft = half * 2 < PREVIEW_BELOW && x + half + 14 + Math.min(PREVIEW_W, width * 0.6) + 8 > width;
       const left = previewLeft ? x + half - 3 : x - half - size + 3; // the side the enlarged copy isn't on
       boxButton.style.transform = `translate(${Math.max(2, Math.min(width - size - 2, left))}px, ${Math.max(2, Math.min(height - size - 2, y - size / 2))}px)`;
-      const count = citersOf(n).length;
+      const count = citersOf(n).length, on = isBoxed(n);
+      boxButton.classList.toggle('on', on);
+      if (on) {
+        boxButton.title = 'Undo this box';
+        boxButton.setAttribute('aria-label', `Undo the box around ${shortCite(n)}`);
+        return;
+      }
       boxButton.title = `Box up with the ${count === 1 ? 'paper' : count + ' papers'} citing it`;
       boxButton.setAttribute('aria-label', `Box up ${shortCite(n)} with the ${count === 1 ? 'paper' : count + ' papers'} citing it`);
     }
-    boxButton.onclick = () => { if (boxable) boxUp(boxable); };
+    boxButton.onclick = () => { if (boxable) (isBoxed(boxable) ? unbox : boxUp)(boxable); };
     boxButton.onpointerleave = (e) => { if (e.relatedTarget !== canvas) { hovered = null; onHover(null); draw(); } };
 
     function paintRings() {
@@ -969,7 +1013,7 @@
       spread() {
         if (mode() !== 'rings' || !seed) return;
         if (gliding) finish(); else { sim.stop(); remember(); }
-        rec.spread = rec.arranged = true;
+        rec.spread = rec.arranged = true; rec.tidy = false;
         rec.moved.clear();
         for (const n of nodes) if (n.hidden) rec.places.delete(n.id);
         rec.rings = []; // so the layout is worked out afresh

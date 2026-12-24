@@ -69,7 +69,9 @@ input:not([type=radio], [type=range], [type=checkbox]), select { background: var
 #list button:focus-visible { outline-offset: -3px; }
 
 /* Map screen */
-#app { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 380px; }
+#app { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / 380px minmax(0, 1fr); }
+#stage { grid-area: 2 / 2; }
+#panel { grid-area: 2 / 1; }
 header { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; padding: 10px 20px; background: var(--paper); border-bottom: 1px solid var(--rule); }
 header form { flex: 1; max-width: 640px; }
 header > button { margin-left: auto; }
@@ -130,10 +132,11 @@ header > button { margin-left: auto; }
 .ramp { width: 84px; height: 9px; outline: 1px solid var(--edge); background: linear-gradient(90deg in lab, var(--year-old), var(--year-mid), var(--year-new)); }
 #box { position: absolute; top: 0; left: 0; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; background: var(--paper); color: var(--ink); border: 1.5px solid var(--ink); }
 #box[hidden] { display: none; }
+#box.on { background: var(--ink); color: var(--paper); }
 #box:hover { background: var(--action); border-color: var(--action); color: var(--on-action); }
 #tip { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
-#panel { overflow-y: auto; background: var(--paper); border-left: 1px solid var(--rule); }
+#panel { overflow-y: auto; background: var(--paper); border-right: 1px solid var(--rule); }
 #panel > section:not(.papers) { padding: 16px 20px; border-bottom: 1px solid var(--rule); }
 #panel h2 { font-size: 18px; line-height: 1.25; font-weight: 700; margin-bottom: 6px; text-wrap: pretty; }
 #seed { border-left: 5px solid var(--seed); }
@@ -173,6 +176,7 @@ dialog .actions { margin: 0; }
   #app { height: auto; grid-template: auto max(68dvh, 700px) auto / minmax(0, 1fr); }
   header { flex-wrap: wrap; gap: 10px; padding: 10px 14px; }
   header form { order: 3; flex-basis: 100%; }
-  #panel { border-left: 0; border-top: 1px solid var(--rule); overflow: visible; }
+  #stage, #panel { grid-area: auto; }
+  #panel { border-right: 0; border-top: 1px solid var(--rule); overflow: visible; }
   #start .row { flex-direction: column; }
 }

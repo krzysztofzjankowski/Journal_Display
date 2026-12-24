@@ -176,3 +176,13 @@ test('spreading spaces each year evenly round its ring', () => {
     assert.ok(Math.max(...gaps) < 1.6, 'a wide gap in ' + year + ': ' + Math.max(...gaps));
   }
 });
+
+test('undoing a box returns tiles to their places, or beside them if taken', () => {
+  const { boxLayout } = require('../js/boxes.js');
+  const nodes = ['S', 'A', 'B', 'C'].map((id) => ({ id, isSeed: id === 'S', w: 50, h: 70 }));
+  const at = new Map([['S', [0, 0]], ['A', [300, 0]], ['B', [500, 0]], ['C', [510, 10]]]);
+  const places = boxLayout(nodes, at, [], undefined, new Set(['A', 'B']));
+  assert.deepEqual([places.get('A'), places.get('C')], [[300, 0], [510, 10]]); // C was there already
+  const [x, y] = places.get('B');
+  assert.ok(Math.abs(x - 510) >= 50 || Math.abs(y - 10) >= 70);
+});
