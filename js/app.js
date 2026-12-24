@@ -240,6 +240,13 @@
     for (const b of $('list').querySelectorAll('button')) b.setAttribute('aria-pressed', String(!!n && b.dataset.id === n.id));
   }
 
+  /* Splits a paper's links by direction, since only the papers citing it are highlighted. */
+  function onThisMap(n) {
+    const by = n.citedBy.size, cites = [...n.neighbours].filter((id) => id !== state.seed.id && !n.citedBy.has(id)).length;
+    const papers = (x) => `${x ? fmt(x) : 'no'} other ${x === 1 ? 'paper' : 'papers'}`;
+    return `On this map, ${papers(by)} ${by === 1 ? 'cites' : 'cite'} it, and it cites ${cites ? fmt(cites) : 'none'} of the others.`;
+  }
+
   function showSelected() {
     const box = $('selected'), n = state.selected;
     box.hidden = !n;
@@ -250,7 +257,7 @@
     const close = el('button', 'Close', { type: 'button' });
     close.onclick = () => select(null);
     const actions = el('p', null, { className: 'actions' }); actions.append(go, close);
-    box.replaceChildren(...card(n), el('p', `${state.net.nodes.some((m) => m.layer > 1) ? `In layer ${n.layer}. ` : ''}Cited ${fmt(n.citations)} times. Linked to ${fmt(n.links)} other ${n.links === 1 ? 'paper' : 'papers'} on this map.`), actions);
+    box.replaceChildren(...card(n), el('p', `${state.net.nodes.some((m) => m.layer > 1) ? `In layer ${n.layer}. ` : ''}Cited ${fmt(n.citations)} times. ${onThisMap(n)}`), actions);
     $('panel').scrollTop = 0;
   }
 

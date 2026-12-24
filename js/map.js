@@ -148,7 +148,7 @@
       const wide = rec.arranged ? rec.wide : Math.max(0.65, Math.min(1.45, Math.sqrt((width || 1) / (height || 1))));
       const before = { rings: rec.rings, blocks: rec.blocks };
       let places;
-      if (grouped) ({ places, blocks: rec.blocks } = journalLayout(nodes, { wide }));
+      if (grouped) ({ places, blocks: rec.blocks } = journalLayout(nodes, { width: Math.max(300, width - 48), height: Math.max(260, height - topSpace() - 100) }));
       else {
         const known = new Map([...rec.places].filter(([id]) => id !== seed.id).map(([id, [x, y]]) => [id, Math.atan2(y * wide, x / wide)]));
         ({ places, rings: rec.rings } = ringLayout(nodes, { wide, known: rec.arranged ? known : null }));
@@ -355,7 +355,7 @@
       if (!nodes.length || nodes[0].x == null) return;
       const { k } = transform;
       const focus = hovered || selected;
-      const on = (n) => (matches && !n.isSeed && !matches.has(n.id) ? false : !focus || n === focus || focus.neighbours.has(n.id) || dragged);
+      const on = (n) => (matches && !n.isSeed && !matches.has(n.id) ? false : !focus || n === focus || n.isSeed || focus.citedBy.has(n.id) || dragged);
 
       ({ timeline: paintYears, rings: paintRings, journals: paintBlocks })[mode()]();
 
@@ -371,7 +371,7 @@
       stroke(seenLinks.filter((l) => l.spoke), theme.edge, 0.35 * dim, 0.7);
       const between = seenLinks.filter((l) => !l.spoke);
       // The more lines there are, the fainter each one is.
-      const faint = Math.min(0.8, 14 / Math.sqrt(between.length || 1)) * (layout === 'timeline' ? 0.55 : 1);
+      const faint = Math.min(0.8, 14 / Math.sqrt(between.length || 1)) * (layout === 'timeline' ? 0.55 : grouped ? 0.5 : 1);
       stroke(between, theme['edge-strong'], faint * dim, 1.1);
 
       const [vx0, vy0] = transform.invert([0, 0]), [vx1, vy1] = transform.invert([width, height]);
@@ -401,12 +401,12 @@
       };
       const front = seen.filter(on);
       if (front.length < seen.length) for (const n of seen) if (!on(n)) tile(n, 0.22);
-      if (focus) stroke(seenLinks.filter((l) => l.source === focus || l.target === focus), theme.ink, focus.isSeed ? 0.25 : 0.8, 1.6);
+      if (focus) stroke(seenLinks.filter((l) => l.target === focus || (dragged && l.source === focus)), theme.ink, focus.isSeed ? 0.25 : 0.8, 1.6);
       for (const n of front) if (n !== focus) tile(n, 1);
       if (focus) tile(focus, 1);
       ctx.restore();
       if (mode() === 'journals') {
-        paintLabels(focus, on, k, paintBlockNames());
+        paintLabels(focus, (n) => n === focus || n.isSeed, k, paintBlockNames()); // journal names matter more here
         return;
       }
       const names = layout === 'network' ? ringNames() : [];
@@ -433,7 +433,7 @@
       for (const b of shownBlocks()) {
         const [x, y] = transform.apply([b.x, b.y]), w = b.w * transform.k - 12, head = b.head * transform.k;
         if (x > width || x + w < 0 || y > height || y + head < 0 || w < 24) continue;
-        const most = Math.max(1, Math.min(2, Math.floor((head - 3) / (size * 1.12))));
+        const most = Math.max(1, Math.min(3, Math.floor((head - 2) / (size * 1.12))));
         const tail = ` (${b.count})`, lines = [''];
         for (const word of (b.name + tail).split(' ')) {
           const joined = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + word : word;

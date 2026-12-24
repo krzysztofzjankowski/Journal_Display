@@ -9,7 +9,7 @@
 
     const nodes = [...byId.values()];
     const links = [];
-    for (const n of nodes) { n.links = 0; n.neighbours = new Set(); }
+    for (const n of nodes) { n.links = 0; n.neighbours = new Set(); n.citedBy = new Set(); }
     for (const n of nodes) {
       for (const ref of new Set(n.references)) {
         const target = byId.get(ref);
@@ -18,6 +18,7 @@
         links.push({ source: n.id, target: ref, spoke });
         n.neighbours.add(ref);
         target.neighbours.add(n.id);
+        target.citedBy.add(n.id); // one direction only, unlike `neighbours`
         if (!spoke) { n.links++; target.links++; }
       }
     }

@@ -88,7 +88,7 @@ test('groups papers by journal without overlaps', () => {
   const names = ['Mobilities', 'City & Community', 'The City and Community', 'Urban Studies', ''];
   const nodes = [{ id: 'S', isSeed: true, w: 104, h: 147 }];
   for (let i = 0; i < 90; i++) nodes.push({ id: 'P' + i, venue: i < 70 ? names[i % 5] : 'Lone journal ' + i, year: 2000 + (i % 20), citations: i, w: 50 + (i % 30), h: (50 + (i % 30)) * 1.41 });
-  const { places, blocks } = journalLayout(nodes, { wide: 1.2 });
+  const { places, blocks } = journalLayout(nodes, { width: 900, height: 600 });
   assert.equal(places.size, 91);
   assert.deepEqual(blocks.map((b) => [b.name, b.ids.length]).sort(), [['City & Community', 28], ['Journals with one paper here', 20], ['Mobilities', 14], ['No journal listed', 14], ['Urban Studies', 14]]);
   for (const a of blocks) for (const b of blocks) if (a !== b) assert.ok(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h);
@@ -96,4 +96,12 @@ test('groups papers by journal without overlaps', () => {
     const [ax, ay] = places.get(a.id), [bx, by] = places.get(b.id);
     assert.ok(Math.abs(ax - bx) >= (a.w + b.w) / 2 || Math.abs(ay - by) >= (a.h + b.h) / 2);
   }
+});
+
+test('citedBy holds only the papers that cite it', () => {
+  const p = (id, references) => ({ id, references, citations: 1, authors: [], title: id });
+  const net = buildNetwork(p('S', []), [[p('OLD', ['S']), p('NEW', ['S', 'OLD'])]]);
+  assert.deepEqual([...net.byId.get('OLD').citedBy], ['NEW']);
+  assert.deepEqual([...net.byId.get('NEW').citedBy], []);
+  assert.deepEqual([...net.byId.get('NEW').neighbours].sort(), ['OLD', 'S']);
 });
