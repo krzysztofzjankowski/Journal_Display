@@ -38,7 +38,7 @@
     return force;
   }
 
-  function createMap(canvas, { onSelect, onHover, onArrange, topSpace }) {
+  function createMap(canvas, { onSelect, onHover, onArrange, onCentre, topSpace }) {
     const ctx = canvas.getContext('2d');
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
     let nodes = [], links = [], seen = [], seenLinks = [], seed = null, byId = new Map();
@@ -55,7 +55,7 @@
     const records = new Map();
     let rec = null;
     const storeKey = (id) => 'citation-map-years:' + id;
-    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null });
+    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null, centres: '' });
 
     const recordKey = () => seed.id + (grouped ? ':journals' : '');
     const mode = () => (layout === 'timeline' ? 'timeline' : grouped ? 'journals' : 'rings');
@@ -65,7 +65,7 @@
         const r = blank();
         try {
           const kept = JSON.parse(sessionStorage.getItem(storeKey(id)));
-          if (kept) Object.assign(r, { arranged: true, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
+          if (kept) Object.assign(r, { arranged: true, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, centres: kept.centres || '', blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
         } catch { /* storage blocked or unreadable: start fresh */ }
         records.set(id, r);
       }
@@ -83,12 +83,13 @@
     function remember() {
       if (!rec || layout !== 'network' || !nodes.length || nodes[0].x == null) return;
       for (const n of nodes) {
+        if (n === visitor) continue; // its new place isn't settled yet
         if (!inLayout(n)) continue; // keeps the place it had when its year was last showing
         const [x, y] = gliding ? n.goal : [n.x, n.y];
         rec.places.set(n.id, [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
       }
       if (!rec.arranged) return;
-      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ wide: rec.wide, rings: rec.rings, centre: rec.centre, blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
+      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ wide: rec.wide, rings: rec.rings, centre: rec.centre, centres: rec.centres, blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
     }
 
     const sim = d3.forceSimulation().stop().on('tick', draw).on('end', finish);
@@ -146,7 +147,18 @@
       run(!firstTime);
     }
 
+    /* Which articles are at the centre, so a layout made for a different set is redone. */
+    const centresNow = () => nodes.filter((n) => n.isSeed).map((n) => n.id).join(' ');
+
     function arrangeNetwork() {
+      visitor = null;
+      if (rec.centres !== centresNow()) {
+        // Papers that have just joined or left the centre go where the layout puts them.
+        const was = new Set(rec.centres.split(' ')), now = new Set(centresNow().split(' '));
+        for (const id of [...was, ...now]) if (!(was.has(id) && now.has(id))) { rec.moved.delete(id); rec.places.delete(id); }
+      }
+      const sameCentres = rec.centres === centresNow();
+      rec.centres = centresNow();
       ringYears = yearsShowing();
       const placed = nodes.filter(inLayout);
       for (const n of nodes) { // papers left out wait, hidden, wherever they are
@@ -155,7 +167,7 @@
         n.goal = n.home = [n.x, n.y];
       }
       const sameRings = grouped || (rec.centre && rec.rings.length === ringYears.size && rec.rings.every((r) => ringYears.has(r.year)));
-      if (rec.arranged && sameRings && placed.every((n) => rec.places.has(n.id))) {
+      if (rec.arranged && sameRings && sameCentres && placed.every((n) => rec.places.has(n.id))) {
         // Everything has a place in the layout someone made: go back to it.
         for (const n of placed) { n.goal = rec.places.get(n.id).slice(); if (n.x == null) [n.x, n.y] = n.goal; }
         sim.nodes(nodes);
@@ -179,7 +191,7 @@
       }
       rec.wide = wide;
 
-      const held = rec.arranged ? placed.filter((n) => rec.moved.has(n.id) && rec.places.has(n.id)) : [];
+      const held = rec.arranged ? placed.filter((n) => rec.moved.has(n.id) && rec.places.has(n.id) && (grouped || !n.isSeed)) : [];
       for (const n of placed) n.goal = places.get(n.id);
       if (!held.length) {
         for (const n of placed) if (n.x == null) [n.x, n.y] = n.goal.map((v) => v * 0.6);
@@ -189,6 +201,7 @@
       // The rings or blocks may have shifted to fit new papers. Tiles someone moved shift with them.
       const blockOf = (blocks, id) => blocks.find((b) => b.ids.includes(id));
       for (const n of placed) { n.home = n.goal; [n.x, n.y] = n.home; }
+      if (!grouped) for (const n of placed) if (n.isSeed) [n.fx, n.fy] = n.home;
       for (const n of held) {
         const [x, y] = rec.places.get(n.id);
         if (grouped) {
@@ -223,9 +236,13 @@
     function startDrag(n) {
       if (gliding) finish();
       sim.stop();
+      before = { arranged: rec.arranged, moved: rec.moved.has(n.id), touched, spots: new Map(nodes.map((m) => [m.id, [m.x, m.y]])) };
       dragged = n; hovered = n; touched = true;
       onHover(null); canvas.style.cursor = 'grabbing';
-      for (const m of nodes) { m.home = [m.x, m.y]; m.vx = m.vy = 0; m.fx = m.fy = null; }
+      for (const m of nodes) {
+        m.home = [m.x, m.y]; m.vx = m.vy = 0; m.fx = m.fy = null;
+        if (m.isSeed && mode() === 'rings') { m.fx = m.x; m.fy = m.y; }
+      }
       n.fx = n.x; n.fy = n.y;
       rec.moved.add(n.id);
       if (!rec.arranged) { rec.arranged = true; onArrange(true); }
@@ -243,7 +260,39 @@
       }
       draw();
     }
+    /* The central circle. Dropping a paper in it puts that paper at the centre as well, and
+       dragging it out again takes it away. The article the map was opened for always stays. */
+    let before = null, visitor = null;
+    const inCentre = (n) => mode() === 'rings' && Math.hypot(n.x / rec.wide, n.y * rec.wide) <= rec.centre;
+    const joining = () => dragged && !dragged.isSeed && inCentre(dragged);
+
+    /* Puts everything back as it was before the drag, leaving `keep` where it was dropped. */
+    function undoDrag(keep) {
+      const n = dragged;
+      dragged = null; canvas.style.cursor = 'pointer';
+      rec.arranged = before.arranged; onArrange(rec.arranged);
+      if (!before.moved) rec.moved.delete(n.id);
+      touched = before.touched;
+      for (const m of nodes) { m.goal = m === keep ? [m.x, m.y] : before.spots.get(m.id); m.fx = m.fy = null; }
+      visitor = keep;
+      sim.alphaTarget(0);
+      glide(); run();
+    }
+    /* Returns a paper that couldn't join the centre to where it came from. */
+    function sendBack(id) {
+      if (!visitor || visitor.id !== id || dragged) return;
+      for (const m of nodes) m.goal = m === visitor ? before.spots.get(m.id) : gliding ? m.goal : [m.x, m.y];
+      visitor = null;
+      glide(); run();
+    }
+
     function endDrag() {
+      if (mode() === 'rings' && (dragged.isSeed || joining())) {
+        const n = dragged, joins = !n.isSeed, leaves = n.isSeed && n !== seed && !inCentre(n);
+        undoDrag(joins || leaves ? n : null);
+        if (joins || leaves) onCentre(n, joins);
+        return;
+      }
       dragged.home = [dragged.x, dragged.y]; // stays held where it was dropped until the rest settle
       dragged = null; canvas.style.cursor = 'pointer';
       sim.alphaTarget(0);
@@ -288,6 +337,7 @@
 
     function setData(net) {
       if (nodes.length) remember();
+      visitor = null;
       sim.stop(); gliding = false; // the tiles that were moving belong to the old set
       const old = byId;
       views = {};
@@ -400,7 +450,10 @@
         ctx.strokeStyle = style; ctx.globalAlpha = alpha; ctx.lineWidth = w / k; ctx.stroke(); ctx.globalAlpha = 1;
       };
       const dim = (focus && !dragged) || matches ? 0.3 : 1;
-      stroke(seenLinks.filter((l) => l.spoke), theme.edge, 0.35 * dim, 0.7);
+      // With more than one article at the centre, links to the added ones stand out from the first's.
+      const toAdded = (l) => l.spoke && l.source !== seed && l.target !== seed;
+      stroke(seenLinks.filter((l) => l.spoke && !toAdded(l)), theme.edge, 0.35 * dim, 0.7);
+      stroke(seenLinks.filter(toAdded), theme.seed, 0.3 * dim, 0.9);
       const between = seenLinks.filter((l) => !l.spoke);
       // The more lines there are, the fainter each one is.
       const faint = Math.min(0.8, 14 / Math.sqrt(between.length || 1)) * (layout === 'timeline' ? 0.55 : grouped ? 0.5 : 1);
@@ -498,8 +551,8 @@
       });
       ctx.beginPath(); ctx.ellipse(0, 0, rec.centre * rec.wide, rec.centre / rec.wide, 0, 0, 7);
       ctx.fillStyle = theme.stage; ctx.fill();
-      ctx.fillStyle = theme.seed; ctx.globalAlpha = 0.1; ctx.fill();
-      ctx.globalAlpha = 0.7; ctx.strokeStyle = theme.seed; ctx.lineWidth = 1.5 / transform.k; ctx.stroke();
+      ctx.fillStyle = theme.seed; ctx.globalAlpha = joining() ? 0.32 : 0.1; ctx.fill();
+      ctx.globalAlpha = joining() ? 1 : 0.7; ctx.strokeStyle = theme.seed; ctx.lineWidth = (joining() ? 3 : 1.5) / transform.k; ctx.stroke();
       ctx.restore();
     }
 
@@ -511,7 +564,7 @@
         const text = r.year === null ? 'No date' : String(r.year);
         return { text, x, y, w: ctx.measureText(text).width + 10 };
       });
-      const [x, y] = transform.apply([0, -rec.centre / rec.wide]), text = 'Central Article';
+      const [x, y] = transform.apply([0, -rec.centre / rec.wide]), text = joining() ? 'Drop to add to the centre' : nodes.filter((n) => n.isSeed).length > 1 ? 'Central Articles' : 'Central Article';
       all.unshift({ text, x, y: y + 12, w: ctx.measureText(text).width + 10, central: true });
       const last = all[all.length - 1];
       let clear = Infinity;
@@ -731,6 +784,7 @@
         views = {}; touched = false; onArrange(false);
         if (layout === 'network') applyForces();
       },
+      sendBack,
       select(n) { selected = n; draw(); },
       updateHidden,
       highlight(ids) { matches = ids; draw(); },

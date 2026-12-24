@@ -56,19 +56,25 @@
 
     let made;
     for (let k = 0.5; k > 0.03; k *= 0.94) {
-      made = pack(nodes.find((n) => n.isSeed), shared, single, k, columns, column);
+      made = pack(nodes.filter((n) => n.isSeed), shared, single, k, columns, column);
       if (made.tall * k <= height) break;
     }
     return { places: made.places, blocks: made.blocks };
   }
 
-  function pack(seed, shared, single, k, columns, column) {
+  function pack(seeds, shared, single, k, columns, column) {
     const col = column / k, gap = GAP / k, middle = (columns - 1) / 2;
     const left = (c) => (c - columns / 2) * (col + gap) + gap / 2;
-    const places = new Map([[seed.id, [0, 0]]]), blocks = [];
+    // Articles at the centre stand in a row across the middle.
+    const places = new Map(), blocks = [], seed = seeds[0], step = Math.max(seed.w + CELL_GAP, 132 / k);
+    seeds.forEach((n, i) => places.set(n.id, [(i - (seeds.length - 1) / 2) * step, 0]));
     // How far each column is filled, above and below the middle.
     const up = new Array(columns).fill(gap / 2), down = new Array(columns).fill(gap / 2);
-    up[middle] = seed.h / 2 + gap; down[middle] = seed.h / 2 + gap + 16 / k; // room for the article's label
+    const reach = ((seeds.length - 1) * step + seed.w) / 2;
+    for (let c = 0; c < columns; c++) {
+      if (c !== middle && (left(c) > reach || left(c) + col < -reach)) continue;
+      up[c] = seed.h / 2 + gap; down[c] = seed.h / 2 + gap + 16 / k; // room for the article's label
+    }
     const settle = (name, papers, x, y, made, head) => {
       blocks.push({ name, x, y, w: made.w, h: made.h, head, ids: papers.map((n) => n.id) });
       for (const [id, dx, dy] of made.spots) places.set(id, [x + dx, y + dy]);

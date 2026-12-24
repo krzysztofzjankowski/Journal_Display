@@ -35,8 +35,15 @@
   function ringLayout(nodes, { wide = 1, gap = 9, known = null } = {}) {
     const seed = nodes.find((n) => n.isSeed);
     const papers = nodes.filter((n) => !n.isSeed);
-    const places = new Map([[seed.id, [0, 0]]]);
-    const centre = Math.max(CENTRE, Math.hypot(seed.w / 2 / wide, (seed.h / 2) * wide) + 70);
+    // Everything at the centre goes in tidy rows, with room under each for its label.
+    const seeds = nodes.filter((n) => n.isSeed), places = new Map();
+    const across = Math.ceil(Math.sqrt(seeds.length)), down = Math.ceil(seeds.length / across);
+    const cellW = seed.w + 46, cellH = seed.h + 46;
+    seeds.forEach((n, i) => {
+      const row = Math.floor(i / across), inRow = Math.min(across, seeds.length - row * across);
+      places.set(n.id, [(i % across - (inRow - 1) / 2) * cellW, (row - (down - 1) / 2) * cellH]);
+    });
+    const centre = Math.max(CENTRE, Math.hypot((across * cellW - 46) / 2 / wide, ((down * cellH - 46) / 2) * wide) + 70);
     const angle = directions(papers, known);
 
     // A coarse grid of what's been placed, so checking for a clash only looks nearby.
@@ -58,7 +65,7 @@
       }
       return true;
     };
-    put(seed, 0, 0);
+    for (const n of seeds) put(n, ...places.get(n.id));
 
     /* The free spot on ring r closest to the direction a paper wants, or null. */
     const spot = (n, r) => {

@@ -1,8 +1,10 @@
 /* Pure data: works out who cites whom among the loaded papers. No drawing here. */
 (function (root) {
-  /* `layers` is a list of lists: papers citing the article, papers citing those, and so on. */
-  function buildNetwork(seed, layers) {
+  /* `layers` is a list of lists: papers citing the article, papers citing those, and so on.
+     `added` holds any other articles put at the centre with it. */
+  function buildNetwork(seed, layers, added = []) {
     const byId = new Map([[seed.id, { ...seed, isSeed: true, layer: 0 }]]);
+    for (const p of added) if (!byId.has(p.id)) byId.set(p.id, { ...p, isSeed: true, layer: 0 });
     layers.forEach((papers, i) => {
       for (const p of papers) if (!byId.has(p.id)) byId.set(p.id, { ...p, isSeed: false, layer: i + 1 });
     });

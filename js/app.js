@@ -6,11 +6,12 @@
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => n.toLocaleString('en-GB');
 
-  const state = { seed: null, papers: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [], least: 0, years: [], from: null, to: null };
+  const state = { seed: null, papers: [], added: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [], least: 0, years: [], from: null, to: null };
   let request = null, previewed = null, citingTimer = 0;
 
   const map = createMap($('map'), {
-    onSelect: (n) => select(n && !n.isSeed ? n : null),
+    onSelect: (n) => select(n && n.id !== state.seed.id ? n : null),
+    onCentre: (n, joins) => (joins ? addCentre(n) : removeCentre(n.id)),
     topSpace: () => $('controls').offsetHeight,
     onArrange: (moved) => { $('reset').hidden = !moved; },
     onHover(n) {
@@ -108,15 +109,48 @@
     run(`Loading papers that cite “${n.title}”…`, (signal) => open(n, signal));
   }
 
-  const opened = new Map(); // articles already looked up, so going back to one is instant
+  /* Puts another paper at the centre beside the main article, with the papers citing it. Each entry
+     in `state.added` is separate from the main article's data, so removing one leaves no trace. */
+  function addCentre(n) {
+    const back = (message) => { map.sendBack(n.id); status(message, 'error'); };
+    if (!n.citations) return back(`Nothing cites “${n.title}” yet, so there’s nothing to add.`);
+    const seed = state.seed;
+    run(`Loading papers that cite “${n.title}”…`, async (signal) => {
+      try {
+        const batch = await citersOf(n, signal);
+        if (!batch.total) throw new LookupError(`OpenAlex lists no papers citing “${n.title}” yet, so there’s nothing to add.`);
+        if (state.seed !== seed || state.added.some((a) => a.paper.id === n.id)) return;
+        state.added.push({ paper: n, papers: batch.papers, total: batch.total, nextPage: batch.nextPage });
+      } catch (e) { map.sendBack(n.id); throw e; }
+      state.outer = []; // layer 1 has grown, so the outer layers need finding again
+      refresh();
+      await deepen(signal);
+    });
+  }
+  function removeCentre(id) {
+    state.added = state.added.filter((a) => a.paper.id !== id);
+    state.outer = [];
+    refresh();
+    if (state.depth > 1) run('Loading…', deepen); else status('');
+  }
+  /* Every article at the centre, with the papers citing it loaded so far. */
+  const centres = () => [{ paper: state.seed, papers: state.papers, total: state.total }, ...state.added];
+  const layerOne = () => centres().flatMap((c) => c.papers);
 
-  async function open(seed, signal) {
-    const visit = seed.id + state.order;
-    if (!opened.has(visit)) status('Loading citing papers…', 'busy');
-    const batch = opened.get(visit) || await citingPapers(seed.id, { order: state.order, from: 1, pages: PAGES_PER_LOAD }, signal);
+  const opened = new Map(); // articles already looked up, so going back to one is instant
+  async function citersOf(paper, signal) {
+    const visit = paper.id + state.order;
+    if (!opened.has(visit)) opened.set(visit, await citingPapers(paper.id, { order: state.order, from: 1, pages: PAGES_PER_LOAD }, signal));
+    return opened.get(visit);
+  }
+
+  async function open(seed, signal, keep = []) {
+    if (!opened.has(seed.id + state.order)) status('Loading citing papers…', 'busy');
+    const batch = await citersOf(seed, signal);
     if (!batch.total) throw new LookupError(`OpenAlex lists no papers citing “${seed.title}” yet, so there’s nothing to map.`);
-    opened.set(visit, batch);
-    Object.assign(state, { seed, papers: batch.papers, total: batch.total, nextPage: batch.nextPage, outer: [] });
+    const added = [];
+    for (const paper of keep) added.push({ paper, ...(await citersOf(paper, signal)) });
+    Object.assign(state, { seed, added, papers: batch.papers, total: batch.total, nextPage: batch.nextPage, outer: [] });
     const hash = '#' + (seed.doi || seed.id);
     if (safeHash() !== hash.slice(1)) history.pushState(null, '', '#' + encodeURI(hash.slice(1)));
     document.title = `${shortCite(seed)}: citation map`;
@@ -130,7 +164,9 @@
   async function deepen(signal) {
     try {
       while (state.outer.length < state.depth - 1) {
-        const layers = [[state.seed], state.papers, ...state.outer];
+        const near = new Set(centres().map((c) => c.paper.id));
+        const first = [...new Map(layerOne().filter((p) => !near.has(p.id)).map((p) => [p.id, p])).values()];
+        const layers = [centres().map((c) => c.paper), first, ...state.outer];
         const last = layers.pop();
         status(`Loading layer ${layers.length + 1}…`, 'busy');
         state.outer.push(last.length ? await nextLayer(last, layers, { order: state.order, limit: OUTER_LAYER }, signal) : []);
@@ -155,9 +191,9 @@
 
   function loadMore() {
     run('Loading more papers…', async (signal) => {
-      const batch = await citingPapers(state.seed.id, { order: state.order, from: state.nextPage, pages: PAGES_PER_LOAD }, signal);
-      state.papers = state.papers.concat(batch.papers);
-      state.nextPage = batch.nextPage;
+      const growing = [state, ...state.added].filter((c) => c.nextPage);
+      const batches = await Promise.all(growing.map((c) => citingPapers((c.paper || c.seed).id, { order: state.order, from: c.nextPage, pages: PAGES_PER_LOAD }, signal)));
+      growing.forEach((c, i) => { c.papers = c.papers.concat(batches[i].papers); c.nextPage = batches[i].nextPage; });
       state.outer = []; // layer 1 has grown, so the outer layers need finding again
       refresh();
       await deepen(signal);
@@ -165,7 +201,7 @@
   }
 
   function refresh() {
-    state.net = buildNetwork(state.seed, [state.papers, ...state.outer.slice(0, state.depth - 1)]);
+    state.net = buildNetwork(state.seed, [layerOne(), ...state.outer.slice(0, state.depth - 1)], state.added.map((a) => a.paper));
     state.selected = null;
     setYears(); markHidden();
     const [from, to] = map.setData(state.net);
@@ -174,14 +210,17 @@
     const sizes = [1, 2, 3].map((l) => state.net.nodes.filter((n) => n.layer === l).length);
     const shown = sizes[0], loaded = Math.min(state.depth, state.outer.length + 1);
     const linked = state.net.links.filter((l) => !l.spoke).length;
-    $('seed').replaceChildren(...card(state.seed));
-    const first = shown < state.total ? `Showing ${fmt(shown)} of ${fmt(state.total)} citing papers` : `${fmt(shown)} citing papers`;
+    $('seed').replaceChildren(...card(state.seed), ...addedList());
+    const citers = (c) => `${fmt(c.papers.length)}${c.papers.length < c.total ? ` of ${fmt(c.total)}` : ''} citing ${shortCite(c.paper)}`;
+    const first = state.added.length ? `${fmt(shown)} papers`
+      : shown < state.total ? `Showing ${fmt(shown)} of ${fmt(state.total)} citing papers` : `${fmt(shown)} citing papers`;
+    const made = state.added.length ? ` That’s ${centres().map(citers).join(', and ')}${layerOne().length > shown ? ', with any overlap counted once' : ''}.` : '';
     const which = state.order === 'newest' ? 'newest' : 'most cited';
     const outer = sizes.slice(1, loaded).map((n, i) => (n ? `Layer ${i + 2} adds the ${fmt(n)} ${which} papers found citing layer ${i + 1}.` : `No papers found for layer ${i + 2}.`));
     $('count').textContent = loaded === 1
-      ? `${first}, with ${fmt(linked)} citations between them.`
-      : `${first} in layer 1. ${outer.join(' ')} ${fmt(linked)} citations connect them all.`;
-    $('more').hidden = !state.nextPage;
+      ? `${first}, with ${fmt(linked)} citations between them.${made}`
+      : `${first} in layer 1.${made} ${outer.join(' ')} ${fmt(linked)} citations connect them all.`;
+    $('more').hidden = !state.nextPage && !state.added.some((a) => a.nextPage);
 
     $('filter').value = $('subject').value = $('layer').value = '';
     fillFilters(); showLimits();
@@ -221,7 +260,7 @@
     if (limited) rules.push(from === to ? `from ${from}` : `from ${from} to ${to}`);
     if (n) rules.push(`cited at least ${fmt(n)} ${n === 1 ? 'time' : 'times'}`);
     const undated = limited ? state.net.nodes.filter((p) => !p.isSeed && !p.year).length : 0;
-    note.textContent = `${fmt(papers().length)} of the ${fmt(state.net.nodes.length - 1)} loaded papers are ${rules.join(' and ')}. The rest are hidden${undated ? `, including ${fmt(undated)} with no date` : ''}.`;
+    note.textContent = `${fmt(papers().length)} of the ${fmt(state.net.nodes.filter((p) => !p.isSeed).length)} loaded papers are ${rules.join(' and ')}. The rest are hidden${undated ? `, including ${fmt(undated)} with no date` : ''}.`;
   }
 
   /* Lists the subjects and layers now showing, keeping the current choice where it still applies. */
@@ -260,6 +299,20 @@
     return [...parts, links];
   }
 
+  /* The other articles at the centre, each with a button to take it away. */
+  function addedList() {
+    if (!state.added.length) return [];
+    const list = el('ul', null, { className: 'added' });
+    for (const { paper } of state.added) {
+      const li = el('li'), text = el('span'), off = el('button', 'Remove', { type: 'button' });
+      off.setAttribute('aria-label', `Remove ${paper.title} from the centre`);
+      off.onclick = () => removeCentre(paper.id);
+      text.append(el('strong', paper.title), el('span', byline(paper)));
+      li.append(text, off); list.append(li);
+    }
+    return [el('h3', 'Also at the centre'), list];
+  }
+
   function select(n) {
     state.selected = n;
     map.select(n); showSelected();
@@ -282,8 +335,11 @@
     go.onclick = () => centreOn(n);
     const close = el('button', 'Close', { type: 'button' });
     close.onclick = () => select(null);
-    const actions = el('p', null, { className: 'actions' }); actions.append(go, close);
-    box.replaceChildren(...card(n), el('p', `${state.net.nodes.some((m) => m.layer > 1) ? `In layer ${n.layer}. ` : ''}Cited ${fmt(n.citations)} times. ${onThisMap(n)}`), actions);
+    const beside = el('button', n.isSeed ? 'Remove from the centre' : 'Add to the centre', { type: 'button' });
+    beside.disabled = !n.citations;
+    beside.onclick = () => (n.isSeed ? removeCentre(n.id) : addCentre(n));
+    const actions = el('p', null, { className: 'actions' }); actions.append(go, beside, close);
+    box.replaceChildren(...card(n), el('p', `${state.net.nodes.some((m) => m.layer > 1) && !n.isSeed ? `In layer ${n.layer}. ` : ''}Cited ${fmt(n.citations)} times. ${onThisMap(n)}`), actions);
     $('panel').scrollTop = 0;
   }
 
@@ -337,7 +393,7 @@
   };
   showDepth(1); $('depth').value = 1;
   $('more').onclick = loadMore;
-  $('order').onchange = () => { state.order = $('order').value; run('Loading citing papers…', (s) => open(state.seed, s)); };
+  $('order').onchange = () => { state.order = $('order').value; run('Loading citing papers…', (s) => open(state.seed, s, state.added.map((a) => a.paper))); };
   /* Even steps of the slider cover small numbers finely and large ones coarsely. */
   const STEPS = [0, 1, 2, 3, 4, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500, 600, 750, 1000];
   $('least').max = STEPS.length - 1; $('least').value = 0;

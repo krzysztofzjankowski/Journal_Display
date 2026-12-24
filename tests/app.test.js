@@ -106,3 +106,22 @@ test('citedBy holds only the papers that cite it', () => {
   assert.deepEqual([...net.byId.get('NEW').citedBy], []);
   assert.deepEqual([...net.byId.get('NEW').neighbours].sort(), ['OLD', 'S']);
 });
+
+test('several articles at the centre', () => {
+  const { ringLayout } = require('../js/rings.js');
+  const { journalLayout } = require('../js/journals.js');
+  const p = (id, references) => ({ id, references, citations: 1, authors: [], title: id, subject: 's', venue: 'V' + (id.charCodeAt(1) % 3), year: 2010 });
+  const papers = Array.from({ length: 40 }, (_, i) => p('P' + i, i % 2 ? ['S'] : ['A']));
+  const net = buildNetwork(p('S', []), [[p('A', ['S']), ...papers]], [p('A', ['S']), p('B', []), p('C', [])]);
+  assert.deepEqual(net.nodes.filter((n) => n.isSeed).map((n) => n.id), ['S', 'A', 'B', 'C']);
+  assert.ok(net.links.every((l) => l.spoke));
+  for (const n of net.nodes) { n.w = n.isSeed ? 104 : 60; n.h = n.w * 1.41; }
+  const rings = ringLayout(net.nodes, { wide: 1.2 });
+  for (const n of net.nodes) { const [x, y] = rings.places.get(n.id); assert.equal(Math.hypot(x / 1.2, y * 1.2) < rings.centre, n.isSeed); }
+  for (const { places } of [rings, journalLayout(net.nodes, { width: 900, height: 600 })]) {
+    for (const a of net.nodes) for (const b of net.nodes) if (a !== b) {
+      const [ax, ay] = places.get(a.id), [bx, by] = places.get(b.id);
+      assert.ok(Math.abs(ax - bx) >= (a.w + b.w) / 2 || Math.abs(ay - by) >= (a.h + b.h) / 2, a.id + ' overlaps ' + b.id);
+    }
+  }
+});
