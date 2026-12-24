@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Citation map</title>
+<meta name="description" content="Enter a journal article and see a network map of the papers that cite it.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 16 5 6M16 16l11-8M16 16l5 12' stroke='%23537' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23c42a5c'/%3E%3Ccircle cx='5' cy='6' r='3' fill='%23357'/%3E%3Ccircle cx='27' cy='8' r='4' fill='%23357'/%3E%3Ccircle cx='21' cy='28' r='3' fill='%23357'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="starting">
+
+<main id="start">
+  <h1>See who cites an article, and how they connect</h1>
+  <p class="lede">Enter a journal article. You’ll get a map of the papers that cite it, with lines showing where those papers also cite each other.</p>
+  <form class="lookup">
+    <label for="start-q">DOI, link or title</label>
+    <div class="row"><input id="start-q" name="q" autocomplete="off" spellcheck="false" autofocus><button class="primary">Map citations</button></div>
+  </form>
+  <p id="start-status" class="status" role="status"></p>
+  <div id="choices"></div>
+  <p class="examples">Try <button type="button" data-example="10.1111/j.0309-1317.2004.00549.x">Motility: mobility as capital</button> or <button type="button" data-example="10.1068/a37268">The New Mobilities Paradigm</button></p>
+  <p class="source">Citation data comes from <a href="https://openalex.org" target="_blank" rel="noopener">OpenAlex</a>, so counts will differ from Google Scholar’s. <button type="button" class="open-settings">Settings</button></p>
+</main>
+
+<div id="app">
+  <header>
+    <a class="home" href="#">Citation map</a>
+    <form class="lookup"><label for="q" class="sr">DOI, link or title</label><div class="row"><input id="q" name="q" autocomplete="off" spellcheck="false"><button class="primary">Map citations</button></div></form>
+    <button type="button" class="open-settings">Settings</button>
+  </header>
+
+  <section id="stage" aria-label="Map">
+    <canvas id="map" role="img" aria-label="Network map of citing papers. The same papers are listed beside it."></canvas>
+    <p id="status" class="status" role="status"></p>
+    <fieldset class="layout"><legend class="sr">Arrange by</legend>
+      <label><input type="radio" name="layout" value="network" checked><span>Network</span></label>
+      <label><input type="radio" name="layout" value="timeline"><span>Timeline</span></label>
+    </fieldset>
+    <div class="zoom"><button type="button" id="zoom-in" aria-label="Zoom in">+</button><button type="button" id="zoom-out" aria-label="Zoom out">−</button><button type="button" id="fit">Fit</button></div>
+    <div class="legend">
+      <span class="key"><i class="dot"></i>Your article</span>
+      <span class="key"><b id="year-from"></b><i class="ramp"></i><b id="year-to"></b></span>
+      <span class="key">Larger circles are cited more</span>
+    </div>
+    <div id="tip" hidden></div>
+  </section>
+
+  <aside id="panel" aria-label="Papers">
+    <section id="selected" hidden></section>
+    <section id="seed"></section>
+    <section class="load">
+      <p id="count"></p>
+      <label>Load first <select id="order"><option value="cited">Most cited</option><option value="newest">Newest</option></select></label>
+      <button type="button" id="more">Load more papers</button>
+    </section>
+    <section class="papers">
+      <div class="filters">
+        <label class="wide"><span>Filter by title, author or journal</span><input id="filter" type="search"></label>
+        <label><span>Subject</span><select id="subject"></select></label>
+        <label><span>Sort</span><select id="sort"><option value="cited">Most cited</option><option value="linked">Most linked</option><option value="newest">Newest</option></select></label>
+      </div>
+      <p class="listhead"><span id="matches" role="status"></span><button type="button" id="csv">Download CSV</button></p>
+      <ul id="list"></ul>
+    </section>
+  </aside>
+</div>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form method="dialog">
+    <h2 id="settings-title">Settings</h2>
+    <label for="key">OpenAlex API key (optional)</label>
+    <input id="key" autocomplete="off" spellcheck="false">
+    <p>The app works without one. A free key from <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">your OpenAlex account</a> raises the daily limit tenfold. It’s kept in this browser and sent only to OpenAlex.</p>
+    <p class="actions"><button class="primary" value="save">Save</button><button value="cancel" formnovalidate>Cancel</button></p>
+  </form>
+</dialog>
+
+<script src="vendor/d3.min.js"></script>
+<script src="js/identify.js"></script>
+<script src="js/openalex.js"></script>
+<script src="js/network.js"></script>
+<script src="js/map.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

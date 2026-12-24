@@ -1,0 +1,227 @@
+(function () {
+  const { findPaper, searchTitle, citingPapers, LookupError } = openalex;
+  const { buildNetwork, shortCite, toCsv } = network;
+  const PAGES_PER_LOAD = 3; // 100 papers a page
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => n.toLocaleString('en-GB');
+
+  const state = { seed: null, papers: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null };
+  let request = null;
+
+  const map = createMap($('map'), {
+    onSelect: (n) => select(n && n.isSeed ? null : n),
+    onHover(n, x, y) {
+      const tip = $('tip');
+      tip.hidden = !n;
+      if (!n) return;
+      tip.replaceChildren(el('strong', n.title), el('span', byline(n)), el('span', `Cited ${fmt(n.citations)} times`));
+      const stage = $('stage').getBoundingClientRect();
+      tip.style.left = Math.max(8, Math.min(x + 16, stage.width - tip.offsetWidth - 8)) + 'px';
+      tip.style.top = (y + tip.offsetHeight + 24 > stage.height ? y - tip.offsetHeight - 12 : y + 16) + 'px';
+    },
+  });
+
+  // Every value from the API goes in as text, never as HTML.
+  function el(tag, text, props = {}) {
+    const e = document.createElement(tag);
+    if (text != null) e.textContent = text;
+    return Object.assign(e, props);
+  }
+  function byline(p) {
+    const a = p.authors;
+    const who = a.length > 3 ? `${a.slice(0, 3).join(', ')} and ${a.length - 3} more` : a.join(', ');
+    return [who, p.year].filter(Boolean).join(', ');
+  }
+  function link(text, href) {
+    return /^https?:\/\//i.test(href) ? el('a', text, { href, target: '_blank', rel: 'noopener noreferrer' }) : el('span', text);
+  }
+
+  function status(message, kind) {
+    for (const node of [$('status'), $('start-status')]) {
+      node.textContent = message || '';
+      node.className = 'status' + (kind ? ' ' + kind : '');
+    }
+  }
+  function busy(on) {
+    for (const f of document.querySelectorAll('form.lookup')) f.querySelector('button').disabled = on;
+    $('more').disabled = on; $('order').disabled = on;
+  }
+
+  /* Runs one lookup at a time; starting another cancels it. */
+  async function run(message, work) {
+    if (request) request.abort();
+    const mine = (request = new AbortController());
+    busy(true); status(message, 'busy');
+    try {
+      await work(mine.signal);
+      if (request === mine) status('');
+    } catch (e) {
+      if (e.name === 'AbortError' || request !== mine) return;
+      if (!(e instanceof LookupError)) console.error(e);
+      status(e instanceof LookupError ? e.message : 'Something went wrong while building the map. Try again.', 'error');
+    } finally {
+      if (request === mine) { request = null; busy(false); }
+    }
+  }
+
+  function lookUp(input) {
+    const target = identify(input);
+    $('choices').replaceChildren();
+    if (target.kind === 'empty') return status('Paste a DOI, link or title first.', 'error');
+    if (target.kind === 'unsupported') return status(target.reason, 'error');
+    if (target.kind === 'title') {
+      return run('Searching for that title…', async (signal) => {
+        const found = await searchTitle(target.value, signal);
+        if (!found.length) throw new LookupError('No article found with that title. Try its DOI.');
+        showStart(); offer(found);
+      });
+    }
+    return run('Finding the article…', async (signal) => {
+      const seed = await findPaper(target, signal);
+      if (!seed) throw new LookupError(`OpenAlex has no record of ${target.value}. Check it for typos, or try the title.`);
+      await open(seed, signal);
+    });
+  }
+
+  function offer(papers) {
+    const list = el('ul');
+    for (const p of papers) {
+      const b = el('button', null, { type: 'button' });
+      b.append(el('strong', p.title), el('span', [byline(p), p.venue].filter(Boolean).join('. ')));
+      b.onclick = () => run('Loading citing papers…', (signal) => open(p, signal));
+      const li = el('li'); li.append(b); list.append(li);
+    }
+    $('choices').replaceChildren(el('h2', 'Which article is it?'), list);
+  }
+
+  async function open(seed, signal) {
+    status('Loading citing papers…', 'busy');
+    const batch = await citingPapers(seed.id, { order: state.order, from: 1, pages: PAGES_PER_LOAD }, signal);
+    if (!batch.total) throw new LookupError(`OpenAlex lists no papers citing “${seed.title}” yet, so there’s nothing to map.`);
+    Object.assign(state, { seed, papers: batch.papers, total: batch.total, nextPage: batch.nextPage });
+    const hash = '#' + (seed.doi || seed.id);
+    if (safeHash() !== hash.slice(1)) history.pushState(null, '', '#' + encodeURI(hash.slice(1)));
+    document.title = `${shortCite(seed)}: citation map`;
+    document.body.classList.remove('starting');
+    $('q').value = seed.doi || seed.title;
+    refresh();
+  }
+
+  function loadMore() {
+    run('Loading more papers…', async (signal) => {
+      const batch = await citingPapers(state.seed.id, { order: state.order, from: state.nextPage, pages: PAGES_PER_LOAD }, signal);
+      state.papers = state.papers.concat(batch.papers);
+      state.nextPage = batch.nextPage;
+      refresh();
+    });
+  }
+
+  function refresh() {
+    state.net = buildNetwork(state.seed, state.papers);
+    state.selected = null;
+    const [from, to] = map.setData(state.net);
+    $('year-from').textContent = from; $('year-to').textContent = to;
+
+    const shown = state.net.nodes.length - 1;
+    const linked = state.net.links.filter((l) => !l.spoke).length;
+    $('seed').replaceChildren(...card(state.seed));
+    $('count').textContent = shown < state.total
+      ? `Showing ${fmt(shown)} of ${fmt(state.total)} citing papers, with ${fmt(linked)} citations between them.`
+      : `${fmt(shown)} citing papers, with ${fmt(linked)} citations between them.`;
+    $('more').hidden = !state.nextPage;
+
+    const counts = d3.rollups(papers(), (v) => v.length, (p) => p.subject).sort((a, b) => b[1] - a[1]);
+    $('subject').replaceChildren(el('option', 'All subjects', { value: '' }), ...counts.map(([s, n]) => el('option', `${s} (${n})`, { value: s })));
+    $('filter').value = '';
+    showSelected(); renderList();
+  }
+
+  const papers = () => state.net.nodes.filter((n) => !n.isSeed);
+
+  function card(p) {
+    const links = el('p', null, { className: 'links' });
+    if (p.doi) links.append(link('View article', 'https://doi.org/' + encodeURI(p.doi)));
+    if (p.openUrl) links.append(link('Free full text', p.openUrl));
+    links.append(link('OpenAlex record', 'https://openalex.org/' + p.id));
+    return [el('h2', p.title), el('p', byline(p)), el('p', p.venue, { className: 'venue' }), links];
+  }
+
+  function select(n) {
+    state.selected = n;
+    map.select(n); showSelected();
+    for (const b of $('list').querySelectorAll('button')) b.setAttribute('aria-pressed', String(!!n && b.dataset.id === n.id));
+  }
+
+  function showSelected() {
+    const box = $('selected'), n = state.selected;
+    box.hidden = !n;
+    if (!n) return box.replaceChildren();
+    const go = el('button', 'Map who cites this', { type: 'button', className: 'primary' });
+    go.disabled = !n.citations;
+    go.onclick = () => run('Loading citing papers…', (signal) => open(n, signal));
+    const close = el('button', 'Close', { type: 'button' });
+    close.onclick = () => select(null);
+    const actions = el('p', null, { className: 'actions' }); actions.append(go, close);
+    box.replaceChildren(...card(n), el('p', `Cited ${fmt(n.citations)} times. Linked to ${fmt(n.links)} other ${n.links === 1 ? 'paper' : 'papers'} on this map.`), actions);
+    $('panel').scrollTop = 0;
+  }
+
+  function renderList() {
+    const text = $('filter').value.trim().toLowerCase(), subject = $('subject').value, sort = $('sort').value;
+    const by = { cited: (a, b) => b.citations - a.citations, linked: (a, b) => b.links - a.links || b.citations - a.citations, newest: (a, b) => (b.year || 0) - (a.year || 0) || b.citations - a.citations }[sort];
+    const found = papers().filter((p) => (!subject || p.subject === subject)
+      && (!text || [p.title, p.venue, ...p.authors].join(' ').toLowerCase().includes(text))).sort(by);
+    const filtering = !!(text || subject);
+    map.highlight(filtering ? new Set(found.map((p) => p.id)) : null);
+    state.visible = found;
+    $('matches').textContent = filtering ? `${fmt(found.length)} ${found.length === 1 ? 'match' : 'matches'}, highlighted on the map` : '';
+    $('list').replaceChildren(...found.map((p) => {
+      const b = el('button', null, { type: 'button' });
+      b.dataset.id = p.id;
+      b.setAttribute('aria-pressed', String(p === state.selected));
+      b.append(el('strong', p.title), el('span', byline(p)), el('span', sort === 'linked' ? `Linked to ${fmt(p.links)} on this map` : `Cited ${fmt(p.citations)} times`));
+      b.onclick = () => select(p);
+      const li = el('li'); li.append(b); return li;
+    }));
+  }
+
+  function showStart() { document.body.classList.add('starting'); }
+
+  function safeHash() {
+    try { return decodeURIComponent(location.hash.slice(1)); } catch { return location.hash.slice(1); }
+  }
+  function route() {
+    const h = safeHash();
+    if (h) { if (!state.seed || (state.seed.doi || state.seed.id) !== h || document.body.classList.contains('starting')) lookUp(h); }
+    else { if (request) request.abort(); showStart(); status(''); document.title = 'Citation map'; }
+  }
+
+  for (const f of document.querySelectorAll('form.lookup')) f.onsubmit = (e) => { e.preventDefault(); lookUp(f.elements.q.value); };
+  for (const b of document.querySelectorAll('[data-example]')) b.onclick = () => { $('start-q').value = b.dataset.example; lookUp(b.dataset.example); };
+  for (const r of document.querySelectorAll('[name=layout]')) r.onchange = () => map.setLayout(r.value);
+  $('fit').onclick = () => map.fit();
+  $('zoom-in').onclick = () => map.zoomBy(1.4);
+  $('zoom-out').onclick = () => map.zoomBy(1 / 1.4);
+  $('more').onclick = loadMore;
+  $('order').onchange = () => { state.order = $('order').value; run('Loading citing papers…', (s) => open(state.seed, s)); };
+  $('filter').oninput = $('subject').onchange = $('sort').onchange = renderList;
+  $('csv').onclick = () => {
+    const url = URL.createObjectURL(new Blob([toCsv(state.visible)], { type: 'text/csv' }));
+    el('a', null, { href: url, download: `citing-${shortCite(state.seed).replace(/[^\w]+/g, '-')}.csv` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  for (const b of document.querySelectorAll('.open-settings')) b.onclick = () => {
+    try { $('key').value = localStorage.getItem('openalex_key') || ''; } catch { /* storage blocked */ }
+    $('settings').showModal();
+  };
+  $('settings').onclose = () => {
+    if ($('settings').returnValue !== 'save') return;
+    const key = $('key').value.trim();
+    try { key ? localStorage.setItem('openalex_key', key) : localStorage.removeItem('openalex_key'); status(''); }
+    catch { status('This browser is blocking storage, so the key wasn’t saved.', 'error'); }
+  };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.selected && !$('settings').open) select(null); });
+  addEventListener('popstate', route);
+  addEventListener('hashchange', route);
+  route();
+})();

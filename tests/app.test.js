@@ -1,0 +1,51 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { identify } = require('../js/identify.js');
+const { toPaper } = require('../js/openalex.js');
+const { buildNetwork, shortCite, toCsv, surname } = require('../js/network.js');
+
+test('recognises DOIs, links and titles', () => {
+  const cases = {
+    '10.1068/a37268': ['doi', '10.1068/a37268'],
+    'doi: 10.1068/A37268.': ['doi', '10.1068/a37268'],
+    'https://doi.org/10.1111/j.0309-1317.2004.00549.x': ['doi', '10.1111/j.0309-1317.2004.00549.x'],
+    'https://www.tandfonline.com/doi/full/10.1080/17450100500489189?src=recsys': ['doi', '10.1080/17450100500489189'],
+    'https://onlinelibrary.wiley.com/doi/10.1111/j.0309-1317.2004.00549.x/abstract': ['doi', '10.1111/j.0309-1317.2004.00549.x'],
+    'https://link.springer.com/content/pdf/10.1007/s11116-020-10143-5.pdf': ['doi', '10.1007/s11116-020-10143-5'],
+    'https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0123456': ['doi', '10.1371/journal.pone.0123456'],
+    'https://academic.oup.com/jeg/article/doi/10.1093/jeg/lbz001/5304993': ['doi', '10.1093/jeg/lbz001'],
+    '10.1016/S0140-6736(05)67890-1': ['doi', '10.1016/s0140-6736(05)67890-1'],
+    '(see 10.1068/a37268)': ['doi', '10.1068/a37268'],
+    'https://arxiv.org/pdf/2205.01833v2.pdf': ['doi', '10.48550/arxiv.2205.01833'],
+    'https://www.nature.com/articles/s41586-020-2649-2': ['doi', '10.1038/s41586-020-2649-2'],
+    'https://www.sciencedirect.com/science/article/abs/pii/S0966692313002202': ['pii', 'S0966692313002202'],
+    'https://openalex.org/works/w2153919312': ['openalex', 'W2153919312'],
+    'Motility: mobility as capital': ['title', 'Motility: mobility as capital'],
+  };
+  for (const [input, [kind, value]] of Object.entries(cases)) assert.deepEqual(identify(input), { kind, value }, input);
+  assert.equal(identify('https://scholar.google.com/scholar?cites=123').kind, 'unsupported');
+  assert.equal(identify('https://example.com/article/42').kind, 'unsupported');
+  assert.equal(identify('  ').kind, 'empty');
+});
+
+test('copes with sparse records', () => {
+  const p = toPaper({ id: 'https://openalex.org/W1', title: null, authorships: [], primary_location: null, open_access: null, primary_topic: null });
+  assert.equal(p.title, 'Untitled');
+  assert.equal(p.subject, 'Unclassified');
+  assert.equal(shortCite(p), 'Untitled');
+  assert.equal(toPaper({ id: 'W2', title: 'On <i>place</i>' }).title, 'On place');
+});
+
+test('links citing papers to the article and to each other', () => {
+  const p = (id, references) => ({ id, references, citations: 1, authors: [], title: id });
+  const net = buildNetwork(p('S', ['X']), [p('A', ['S']), p('B', ['S', 'A', 'Z', 'A']), p('A', ['S'])]);
+  assert.equal(net.nodes.length, 3);
+  assert.deepEqual(net.links.map((l) => [l.source, l.target, l.spoke]), [['A', 'S', true], ['B', 'S', true], ['B', 'A', false]]);
+  assert.equal(net.byId.get('A').links, 1);
+});
+
+test('names and CSV', () => {
+  assert.equal(surname('Ludwig van Beethoven'), 'van Beethoven');
+  const csv = toCsv([{ title: '=1+1', authors: ['A, B'], year: 2020, citations: 1, links: 0, venue: 'J "x"' }]);
+  assert.match(csv, /'=1\+1,"A, B",2020,"J ""x"""/);
+});
