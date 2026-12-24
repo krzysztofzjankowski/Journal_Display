@@ -6,11 +6,12 @@
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => n.toLocaleString('en-GB');
 
-  const state = { seed: null, papers: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [] };
+  const state = { seed: null, papers: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [], least: 0 };
   let request = null, previewed = null, citingTimer = 0;
 
   const map = createMap($('map'), {
     onSelect: (n) => select(n && n.isSeed ? null : n),
+    topSpace: () => $('controls').offsetHeight,
     onArrange: (moved) => { $('reset').hidden = !moved; },
     onHover(n) {
       if (n === previewed) return;
@@ -152,6 +153,7 @@
   function refresh() {
     state.net = buildNetwork(state.seed, [state.papers, ...state.outer.slice(0, state.depth - 1)]);
     state.selected = null;
+    markHidden();
     const [from, to] = map.setData(state.net);
     $('year-from').textContent = from; $('year-to').textContent = to;
 
@@ -165,17 +167,42 @@
     $('count').textContent = loaded === 1
       ? `${first}, with ${fmt(linked)} citations between them.`
       : `${first} in layer 1. ${outer.join(' ')} ${fmt(linked)} citations connect them all.`;
-    $('layer-filter').hidden = loaded === 1;
-    $('layer').replaceChildren(el('option', 'All layers', { value: '' }), ...sizes.slice(0, loaded).map((n, i) => el('option', `Layer ${i + 1} (${fmt(n)})`, { value: i + 1 })));
     $('more').hidden = !state.nextPage;
 
-    const counts = d3.rollups(papers(), (v) => v.length, (p) => p.subject).sort((a, b) => b[1] - a[1]);
-    $('subject').replaceChildren(el('option', 'All subjects', { value: '' }), ...counts.map(([s, n]) => el('option', `${s} (${n})`, { value: s })));
-    $('filter').value = '';
+    $('filter').value = $('subject').value = $('layer').value = '';
+    fillFilters(); showLeast();
     showSelected(); renderList();
   }
 
-  const papers = () => state.net.nodes.filter((n) => !n.isSeed);
+  function showLeast() {
+    const n = state.least, label = !n ? 'All' : n >= 1000 ? '1,000+' : fmt(n);
+    $('least-value').textContent = label;
+    $('least').setAttribute('aria-valuetext', n ? `Cited at least ${fmt(n)} times` : 'All papers');
+    const note = $('least-note');
+    note.hidden = !n || !state.net;
+    if (!note.hidden) note.textContent = `${fmt(papers().length)} of the ${fmt(state.net.nodes.length - 1)} loaded papers are cited at least ${fmt(n)} ${n === 1 ? 'time' : 'times'}. The rest are hidden.`;
+  }
+
+  /* Lists the subjects and layers now showing, keeping the current choice where it still applies. */
+  function fillFilters() {
+    const fill = (id, all, options) => {
+      const was = $(id).value;
+      $(id).replaceChildren(el('option', all, { value: '' }), ...options.map(([value, text]) => el('option', text, { value })));
+      $(id).value = options.some(([value]) => String(value) === was) ? was : '';
+    };
+    const subjects = d3.rollups(papers(), (v) => v.length, (p) => p.subject).sort((a, b) => b[1] - a[1]);
+    fill('subject', 'All subjects', subjects.map(([s, n]) => [s, `${s} (${fmt(n)})`]));
+    const loaded = Math.min(state.depth, state.outer.length + 1);
+    $('layer-filter').hidden = loaded === 1;
+    fill('layer', 'All layers', d3.range(1, loaded + 1).map((l) => [l, `Layer ${l} (${fmt(papers().filter((p) => p.layer === l).length)})`]));
+  }
+
+  const papers = () => state.net.nodes.filter((n) => !n.isSeed && !n.hidden);
+
+  /* Papers cited fewer times than the slider asks for are left out. The article itself always stays. */
+  function markHidden() {
+    for (const n of state.net.nodes) n.hidden = !n.isSeed && n.citations < state.least;
+  }
 
   function card(p) {
     const links = el('p', null, { className: 'links' });
@@ -253,6 +280,28 @@
   showDepth(1); $('depth').value = 1;
   $('more').onclick = loadMore;
   $('order').onchange = () => { state.order = $('order').value; run('Loading citing papers…', (s) => open(state.seed, s)); };
+  /* Even steps of the slider cover small numbers finely and large ones coarsely. */
+  const STEPS = [0, 1, 2, 3, 4, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500, 600, 750, 1000];
+  $('least').max = STEPS.length - 1; $('least').value = 0;
+  let leastFrame = 0;
+  $('least').oninput = () => {
+    state.least = STEPS[+$('least').value];
+    if (!state.net) return showLeast();
+    cancelAnimationFrame(leastFrame);
+    leastFrame = requestAnimationFrame(() => {
+      markHidden(); showLeast();
+      if (state.selected && state.selected.hidden) select(null);
+      map.updateHidden(false);
+    });
+  };
+  $('least').onchange = () => {
+    if (!state.net) return;
+    cancelAnimationFrame(leastFrame);
+    markHidden(); showLeast();
+    if (state.selected && state.selected.hidden) select(null);
+    map.updateHidden(true); fillFilters(); renderList();
+  };
+  showLeast();
   $('filter').oninput = $('subject').onchange = $('layer').onchange = $('sort').onchange = renderList;
   $('csv').onclick = () => {
     const url = URL.createObjectURL(new Blob([toCsv(state.visible)], { type: 'text/csv' }));

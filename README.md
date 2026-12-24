@@ -25,6 +25,10 @@ The **Layers** slider sets how many citation steps out from your article the map
 
 Each paper sits in the nearest layer it belongs to, judged by the papers loaded. Citations multiply quickly, so layers 2 and 3 each show up to 150 papers: the most cited, or the newest if you choose. They are found from the papers already on the map, not from every paper that exists.
 
+## Showing only well-cited papers
+
+The **Cited at least** slider hides papers cited fewer times than you choose, from 1 up to 1,000 or more. All the way left shows everything. Your article always stays. It uses each paper's total citations in OpenAlex, and applies to the map, the list and the CSV. In the network view, tiles keep their places when others are hidden; the timeline closes up.
+
 ## How much it loads
 
 It loads the 300 most cited papers first, or the newest if you choose. **Load more papers** adds up to 300 at a time. Links are only drawn between papers already loaded.

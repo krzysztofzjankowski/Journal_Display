@@ -36,10 +36,10 @@
     return force;
   }
 
-  function createMap(canvas, { onSelect, onHover, onArrange }) {
+  function createMap(canvas, { onSelect, onHover, onArrange, topSpace }) {
     const ctx = canvas.getContext('2d');
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
-    let nodes = [], links = [], seed = null, byId = new Map();
+    let nodes = [], links = [], seen = [], seenLinks = [], seed = null, byId = new Map();
     let layout = 'network', selected = null, hovered = null, matches = null;
     let transform = d3.zoomIdentity, width = 0, height = 0, theme = {}, touched = false;
     let years = [2000, 2020], columns = [], bands = [], colour = null, labelOrder = [], queued = false;
@@ -195,7 +195,7 @@
           m.x += (m.home[0] - m.x) * pull; m.y += (m.home[1] - m.y) * pull;
           m.vx = m.vy = 0;
         }
-      }).force('separate', separate(8));
+      }).force('separate', separate(8, (d) => !d.hidden));
     }
 
     /* Dragging. Tiles in the way are pushed aside and drift back once there's room;
@@ -267,8 +267,9 @@
 
     /* One block of tiles per year, the most cited nearest the middle. Papers with no date go last. */
     function placeByYear() {
-      const groups = d3.groups(nodes, (n) => n.year || Infinity).sort((a, b) => a[0] - b[0]);
-      const cell = d3.max(nodes, (n) => n.w) + 10, gapY = 12, gutter = 34;
+      const groups = d3.groups(seen, (n) => n.year || Infinity).sort((a, b) => a[0] - b[0]);
+      for (const n of nodes) if (n.hidden) { n.tx = n.x || 0; n.ty = n.y || 0; }
+      const cell = d3.max(seen, (n) => n.w) + 10, gapY = 12, gutter = 34;
       const plan = (perRow) => {
         let x = 0, tallest = 0;
         const cols = groups.map(([year, list]) => {
@@ -315,6 +316,8 @@
         if (o && o.x != null) { n.x = o.x; n.y = o.y; } else { delete n.x; delete n.y; }
       }
       links = net.links.map((l) => ({ ...l, source: byId.get(l.source), target: byId.get(l.target) }));
+      listSeen();
+      tidied = new Set(seen);
       const ys = nodes.map((n) => n.year).filter(Boolean);
       years = ys.length ? d3.extent(ys) : [2000, 2020];
       if (years[0] === years[1]) years = [years[0] - 1, years[1] + 1];
@@ -324,11 +327,40 @@
       return years;
     }
 
+    function listSeen() {
+      seen = nodes.filter((n) => !n.hidden);
+      seenLinks = links.filter((l) => !l.source.hidden && !l.target.hidden);
+    }
+
+    /* Call after changing `hidden` on any papers. While a slider is moving (`settled` false) tiles
+       only appear and disappear; once it stops, the view tidies itself around what's left. */
+    let tidied = new Set();
+    function updateHidden(settled) {
+      listSeen();
+      if (hovered && hovered.hidden) { hovered = null; onHover(null); }
+      if (!settled) return draw();
+      const back = new Set(seen.filter((n) => !tidied.has(n)));
+      tidied = new Set(seen);
+      if (layout === 'timeline') return applyForces();
+      if (back.size && rec.arranged) {
+        // Something may have been dragged into a returning paper's place, so let it find room beside it.
+        if (returning) finish();
+        for (const n of nodes) {
+          n.home = [n.x, n.y]; n.vx = n.vy = 0;
+          if (back.has(n)) n.fx = n.fy = null; else [n.fx, n.fy] = n.home;
+        }
+        makeRoom();
+        run();
+      }
+      if (!touched) fit(true);
+      draw();
+    }
+
     function fit(animate) {
       if (!nodes.length || nodes[0].x == null || !width) return;
-      const x0 = d3.min(nodes, (n) => n.x - n.w / 2), x1 = d3.max(nodes, (n) => n.x + n.w / 2);
-      const y0 = d3.min(nodes, (n) => n.y - n.h / 2), y1 = d3.max(nodes, (n) => n.y + n.h / 2);
-      const top = width < 620 ? 118 : 72, bottom = 66, side = 24;
+      const x0 = d3.min(seen, (n) => n.x - n.w / 2), x1 = d3.max(seen, (n) => n.x + n.w / 2);
+      const y0 = d3.min(seen, (n) => n.y - n.h / 2), y1 = d3.max(seen, (n) => n.y + n.h / 2);
+      const top = topSpace() + 32, bottom = 66, side = 24;
       const k = Math.min(2, (width - side * 2) / (x1 - x0 || 1), (height - top - bottom) / (y1 - y0 || 1));
       const t = d3.zoomIdentity.translate(width / 2, top + (height - top - bottom) / 2).scale(k).translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
       const s = d3.select(canvas);
@@ -361,8 +393,8 @@
         ctx.strokeStyle = style; ctx.globalAlpha = alpha; ctx.lineWidth = w / k; ctx.stroke(); ctx.globalAlpha = 1;
       };
       const dim = (focus && !dragged) || matches ? 0.3 : 1;
-      stroke(links.filter((l) => l.spoke), theme.edge, 0.35 * dim, 0.7);
-      const between = links.filter((l) => !l.spoke);
+      stroke(seenLinks.filter((l) => l.spoke), theme.edge, 0.35 * dim, 0.7);
+      const between = seenLinks.filter((l) => !l.spoke);
       // The more lines there are, the fainter each one is.
       const faint = Math.min(0.8, 14 / Math.sqrt(between.length || 1)) * (layout === 'timeline' ? 0.55 : 1);
       stroke(between, theme['edge-strong'], faint * dim, 1.1);
@@ -382,9 +414,9 @@
         }
         ctx.restore();
       };
-      const front = nodes.filter(on);
-      if (front.length < nodes.length) for (const n of nodes) if (!on(n)) tile(n, 0.22);
-      if (focus) stroke(links.filter((l) => l.source === focus || l.target === focus), theme.ink, focus.isSeed ? 0.25 : 0.8, 1.6);
+      const front = seen.filter(on);
+      if (front.length < seen.length) for (const n of seen) if (!on(n)) tile(n, 0.22);
+      if (focus) stroke(seenLinks.filter((l) => l.source === focus || l.target === focus), theme.ink, focus.isSeed ? 0.25 : 0.8, 1.6);
       for (const n of front) if (n !== focus) tile(n, 1);
       if (focus) tile(focus, 1);
       ctx.restore();
@@ -436,7 +468,7 @@
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const n of first) {
         if (placed.length >= 10) break;
-        if (!on(n) || n.w * k > 62) continue;
+        if (n.hidden || !on(n) || n.w * k > 62) continue;
         const [cx, cy] = transform.apply([n.x, n.y]);
         if (cx < 0 || cx > width || cy < 0 || cy > height) continue;
         const strong = n === focus || n.isSeed;
@@ -503,7 +535,7 @@
         c.restore();
       };
 
-      const citing = links.filter((l) => l.target === n).map((l) => l.source).sort((a, b) => b.citations - a.citations);
+      const citing = seenLinks.filter((l) => l.target === n).map((l) => l.source).sort((a, b) => b.citations - a.citations);
       let shown = 0;
       if (withCiting && citing.length) {
         const free = gridAround(main, citing.length);
@@ -539,7 +571,7 @@
     function pick(px, py) {
       const [x, y] = transform.invert([px, py]);
       const slack = 3 / transform.k;
-      const hits = nodes.filter((n) => Math.abs(n.x - x) < n.w / 2 + slack && Math.abs(n.y - y) < n.h / 2 + slack);
+      const hits = seen.filter((n) => Math.abs(n.x - x) < n.w / 2 + slack && Math.abs(n.y - y) < n.h / 2 + slack);
       return d3.least(hits, (n) => Math.hypot(n.x - x, n.y - y)) || null;
     }
     function at(event) {
@@ -612,6 +644,7 @@
         if (layout === 'network') { for (const n of nodes) { delete n.x; delete n.y; n.vx = n.vy = 0; } applyForces(); }
       },
       select(n) { selected = n; draw(); },
+      updateHidden,
       highlight(ids) { matches = ids; draw(); },
       zoomBy(f) { touched = true; d3.select(canvas).call(zoom.scaleBy, f); },
       preview,
