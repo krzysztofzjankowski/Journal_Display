@@ -7,19 +7,20 @@
   const fmt = (n) => n.toLocaleString('en-GB');
 
   const state = { seed: null, papers: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [] };
-  let request = null, previewed = null;
+  let request = null, previewed = null, citingTimer = 0;
 
   const map = createMap($('map'), {
     onSelect: (n) => select(n && n.isSeed ? null : n),
     onArrange: (moved) => { $('reset').hidden = !moved; },
-    onHover(n, x, y) {
-      const tip = $('tip');
-      tip.hidden = !n;
-      if (!n) { previewed = null; return; }
-      if (previewed !== n) { map.preview(tip, n, 250); previewed = n; }
-      const stage = $('stage').getBoundingClientRect();
-      tip.style.left = (x + 24 + tip.offsetWidth > stage.width ? Math.max(8, x - tip.offsetWidth - 20) : x + 20) + 'px';
-      tip.style.top = Math.max(8, Math.min(y + 16, stage.height - tip.offsetHeight - 8)) + 'px';
+    onHover(n) {
+      if (n === previewed) return;
+      previewed = n;
+      clearTimeout(citingTimer);
+      $('tip').hidden = !n;
+      if (!n) return;
+      map.preview($('tip'), n, false);
+      // A short pause, so sweeping across the map doesn't flash up every paper's citations.
+      citingTimer = setTimeout(() => map.preview($('tip'), n, true), 180);
     },
   });
 

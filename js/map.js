@@ -2,7 +2,8 @@
 (function (root) {
   const { shortCite } = root.network;
   const { PAGE_W, PAGE_H, drawTile } = root.tile;
-  const PREVIEW_BELOW = 190; // tiles narrower than this on screen get a readable preview on hover
+  const PREVIEW_BELOW = 190; // tiles narrower than this on screen get a readable copy on hover
+  const PREVIEW_W = 250, CITING_MIN_W = 118; // screen widths of those copies
 
   /* Pushes overlapping rectangles apart along whichever axis needs the smaller move. */
   function separate(gap, which = () => true) {
@@ -451,6 +452,90 @@
       }
     }
 
+    /* Finds room for `count` tiles in a grid around `taken`, as large as will fit. */
+    function gridAround(taken, count) {
+      const gap = 12;
+      let best = [];
+      for (let w = PREVIEW_W; w >= CITING_MIN_W; w -= 6) {
+        const h = (w * PAGE_H) / PAGE_W;
+        const cols = Math.floor((width - gap) / (w + gap)), rows = Math.floor((height - gap) / (h + gap));
+        const padX = (width - cols * (w + gap) + gap) / 2, padY = (height - rows * (h + gap) + gap) / 2;
+        const cells = [];
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const x = padX + c * (w + gap), y = padY + r * (h + gap);
+            if (x < taken.x + taken.w + gap && x + w + gap > taken.x && y < taken.y + taken.h + gap && y + h + gap > taken.y) continue;
+            cells.push({ x, y, w, h });
+          }
+        }
+        if (cells.length > best.length) best = cells;
+        if (cells.length >= count) return cells;
+      }
+      return best;
+    }
+
+    /* Draws a readable copy of `n`, and of every paper on the map that cites it if asked. */
+    function preview(target, n, withCiting) {
+      const dpr = window.devicePixelRatio || 1, c = target.getContext('2d');
+      target.width = Math.round(width * dpr); target.height = Math.round(height * dpr);
+      c.scale(dpr, dpr);
+
+      const [cx, cy] = transform.apply([n.x, n.y]);
+      const own = { w: n.w * transform.k, h: n.h * transform.k };
+      const readable = own.w >= PREVIEW_BELOW; // zoomed in far enough to read where it is
+      let main = { x: cx - own.w / 2, y: cy - own.h / 2, ...own };
+      if (!readable) {
+        const w = Math.min(PREVIEW_W, width * 0.6), h = (w * PAGE_H) / PAGE_W;
+        const right = cx + own.w / 2 + 14;
+        main = {
+          x: right + w + 8 <= width ? right : Math.max(8, cx - own.w / 2 - 14 - w),
+          y: Math.max(8, Math.min(cy - h / 3, height - h - 40)), w, h,
+        };
+      }
+      const put = (p, box) => {
+        c.save();
+        c.shadowColor = 'rgba(8, 24, 40, 0.4)'; c.shadowBlur = 16 * dpr; c.shadowOffsetY = 4 * dpr;
+        c.fillStyle = theme.page; c.fillRect(box.x, box.y, box.w, box.h);
+        c.restore();
+        c.save();
+        c.translate(box.x, box.y); c.scale(box.w / PAGE_W, box.w / PAGE_W);
+        drawTile(c, p, band(p), theme, box.w / PAGE_W);
+        c.restore();
+      };
+
+      const citing = links.filter((l) => l.target === n).map((l) => l.source).sort((a, b) => b.citations - a.citations);
+      let shown = 0;
+      if (withCiting && citing.length) {
+        const free = gridAround(main, citing.length);
+        const placed = citing.slice(0, free.length).map((p) => {
+          // Each goes in the free space nearest to where it sits on the map.
+          const [px, py] = transform.apply([p.x, p.y]);
+          const box = d3.least(free, (b) => Math.hypot(b.x + b.w / 2 - px, b.y + b.h / 2 - py));
+          free.splice(free.indexOf(box), 1);
+          return { p, box };
+        });
+        shown = placed.length;
+        c.strokeStyle = theme.ink; c.lineWidth = 1.6; c.globalAlpha = 0.55;
+        c.beginPath();
+        for (const { box } of placed) { c.moveTo(box.x + box.w / 2, box.y + box.h / 2); c.lineTo(main.x + main.w / 2, main.y + main.h / 2); }
+        c.stroke(); c.globalAlpha = 1;
+        for (const { p, box } of placed) put(p, box);
+      }
+      if (!readable || shown) put(n, main);
+      c.strokeStyle = n.isSeed ? theme.seed : theme.ink; c.lineWidth = 3;
+      c.strokeRect(main.x - 1.5, main.y - 1.5, main.w + 3, main.h + 3);
+
+      const total = citing.length;
+      const text = !total ? 'Not cited by other papers here'
+        : withCiting && shown < total ? `Cited by ${total} papers here, top ${shown} shown`
+        : `Cited by ${total} ${total === 1 ? 'paper' : 'papers'} here`;
+      c.font = '700 13px "Schibsted Grotesk", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      const tw = c.measureText(text).width + 20;
+      const tx = Math.max(tw / 2 + 4, Math.min(width - tw / 2 - 4, main.x + main.w / 2)), ty = Math.min(height - 16, main.y + main.h + 16);
+      c.fillStyle = theme.ink; c.beginPath(); c.roundRect(tx - tw / 2, ty - 13, tw, 26, 4); c.fill();
+      c.fillStyle = theme.stage; c.fillText(text, tx, ty + 0.5);
+    }
+
     function pick(px, py) {
       const [x, y] = transform.invert([px, py]);
       const slack = 3 / transform.k;
@@ -493,7 +578,7 @@
         if (e.pointerType === 'touch' || e.buttons || dragged) return;
         const hit = at(e);
         if (hit.node !== hovered) { hovered = hit.node; canvas.style.cursor = hovered ? 'pointer' : ''; draw(); }
-        onHover(hovered && hovered.w * transform.k < PREVIEW_BELOW ? hovered : null, hit.px, hit.py);
+        onHover(hovered);
       })
       .on('pointerleave', () => { if (dragged) return; hovered = null; onHover(null); draw(); })
       .on('click', (e) => onSelect(at(e).node));
@@ -529,14 +614,7 @@
       select(n) { selected = n; draw(); },
       highlight(ids) { matches = ids; draw(); },
       zoomBy(f) { touched = true; d3.select(canvas).call(zoom.scaleBy, f); },
-      /* Paints one tile into another canvas, for the hover preview. */
-      preview(target, n, w) {
-        const dpr = window.devicePixelRatio || 1, s = w / PAGE_W, c = target.getContext('2d');
-        target.width = w * dpr; target.height = PAGE_H * s * dpr;
-        target.style.width = w + 'px'; target.style.height = PAGE_H * s + 'px';
-        c.scale(dpr * s, dpr * s);
-        drawTile(c, n, band(n), theme, s);
-      },
+      preview,
     };
   }
 

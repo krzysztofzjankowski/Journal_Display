@@ -8,7 +8,7 @@ Download the repo and open `index.html` in a browser. There is nothing to instal
 
 ## What the map shows
 
-Each paper is drawn as a small front page: journal, year, title, authors, the first sentence of the abstract and how often it is cited. Point at one to read it, or zoom in. About one paper in five has no abstract in OpenAlex, so its page leaves that part out.
+Each paper is drawn as a small front page: journal, year, title, authors, the first sentence of the abstract and how often it is cited. Point at one to read it alongside every paper on the map that cites it, or zoom in. When there are too many to fit, the most cited are shown. About one paper in five has no abstract in OpenAlex, so its page leaves that part out.
 
 - **Network:** your article is in the centre. Papers that cite each other are pulled together; papers with no links to the others sit on the outer ring.
   Drag a tile to move it: others make room, and papers linked to it lean the same way. Your layout is kept until you close the tab, including when you switch to the timeline, change layers or reload. **Reset tiles** undoes it. On a touchscreen, tap a tile before dragging it.
