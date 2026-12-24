@@ -87,6 +87,7 @@ header > button { margin-left: auto; }
 .stops { display: flex; justify-content: space-between; padding: 0 5px; font-size: 11px; line-height: 12px; }
 .stops i { font-style: normal; }
 .zoom { position: absolute; top: 14px; right: 16px; display: flex; gap: 4px; }
+.zoom #reset { position: absolute; top: 42px; right: 0; white-space: nowrap; }
 .zoom button { background: var(--paper); min-width: 36px; }
 .legend { position: absolute; left: 16px; bottom: 34px; display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; color: var(--ink-soft); pointer-events: none; }
 .legend .key { display: flex; align-items: center; gap: 7px; background: var(--stage); padding: 0 4px; }

@@ -11,6 +11,7 @@
 
   const map = createMap($('map'), {
     onSelect: (n) => select(n && n.isSeed ? null : n),
+    onArrange: (moved) => { $('reset').hidden = !moved; },
     onHover(n, x, y) {
       const tip = $('tip');
       tip.hidden = !n;
@@ -239,6 +240,7 @@
   for (const b of document.querySelectorAll('[data-example]')) b.onclick = () => { $('start-q').value = b.dataset.example; lookUp(b.dataset.example); };
   for (const r of document.querySelectorAll('[name=layout]')) r.onchange = () => map.setLayout(r.value);
   $('fit').onclick = () => map.fit();
+  $('reset').onclick = () => map.reset();
   $('zoom-in').onclick = () => map.zoomBy(1.4);
   $('zoom-out').onclick = () => map.zoomBy(1 / 1.4);
   $('depth').oninput = () => showDepth(+$('depth').value);

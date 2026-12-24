@@ -5,10 +5,11 @@
   const PREVIEW_BELOW = 190; // tiles narrower than this on screen get a readable preview on hover
 
   /* Pushes overlapping rectangles apart along whichever axis needs the smaller move. */
-  function separate(gap) {
+  function separate(gap, which = () => true) {
     let nodes;
     function force() {
-      for (let pass = 0; pass < 6; pass++) {
+      for (let pass = 0, clash = true; clash && pass < 6; pass++) {
+        clash = false;
         const row = [...nodes].sort((a, b) => a.x - b.x);
         const widest = d3.max(row, (n) => n.w);
         for (let i = 0; i < row.length; i++) {
@@ -21,25 +22,64 @@
             if (ox <= 0 || oy <= 0) continue;
             const axis = ox < oy ? 'x' : 'y';
             const push = (Math.min(ox, oy) / 2) * 0.7 * ((axis === 'x' ? dx : dy) < 0 ? -1 : 1);
-            if (a.isSeed) b[axis] += push * 2; else if (b.isSeed) a[axis] -= push * 2;
+            const aHeld = a.fx != null, bHeld = b.fx != null;
+            if (aHeld && bHeld) continue;
+            clash = true;
+            if (aHeld) b[axis] += push * 2; else if (bHeld) a[axis] -= push * 2;
             else { a[axis] -= push; b[axis] += push; }
           }
         }
       }
     }
-    force.initialize = (n) => { nodes = n.filter((d) => d.layer < 2); };
+    force.initialize = (n) => { nodes = n.filter(which); };
     return force;
   }
 
-  function createMap(canvas, { onSelect, onHover }) {
+  function createMap(canvas, { onSelect, onHover, onArrange }) {
     const ctx = canvas.getContext('2d');
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
     let nodes = [], links = [], seed = null, byId = new Map();
     let layout = 'network', selected = null, hovered = null, matches = null;
     let transform = d3.zoomIdentity, width = 0, height = 0, theme = {}, touched = false;
     let years = [2000, 2020], columns = [], bands = [], colour = null, labelOrder = [], queued = false;
+    let dragged = null, returning = false, views = {};
 
-    const sim = d3.forceSimulation().stop().on('tick', () => { if (!touched) fit(false); draw(); });
+    /* Where every tile sits in the network view, kept per article for the session.
+       `arranged` means the person has moved something, so the layout is theirs to keep. */
+    const records = new Map();
+    let rec = null;
+    const storeKey = (id) => 'citation-map:' + id;
+
+    function recordFor(id) {
+      if (!records.has(id)) {
+        const r = { places: new Map(), arranged: false, settled: false, band: null, wide: 1 };
+        try {
+          const kept = JSON.parse(sessionStorage.getItem(storeKey(id)));
+          if (kept) Object.assign(r, { arranged: true, settled: true, band: kept.band, wide: kept.wide, places: new Map(kept.places) });
+        } catch { /* storage blocked or unreadable: start fresh */ }
+        records.set(id, r);
+      }
+      return records.get(id);
+    }
+
+    /* Notes the current places. Skipped while tiles are still travelling back from the timeline. */
+    function remember() {
+      if (!rec || layout !== 'network' || returning || !nodes.length || nodes[0].x == null) return;
+      const resting = !rec.arranged || sim.alpha() < 0.05;
+      // Papers still finding a place around someone's layout aren't noted until they've stopped.
+      for (const n of nodes) if (resting || !n.arriving) rec.places.set(n.id, [Math.round(n.x * 10) / 10, Math.round(n.y * 10) / 10, n.layer]);
+      if (sim.alpha() < 0.05) rec.settled = true;
+      if (!rec.arranged) return;
+      try { sessionStorage.setItem(storeKey(seed.id), JSON.stringify({ band: rec.band, wide: rec.wide, places: [...rec.places] })); } catch { /* still kept in memory */ }
+    }
+
+    const sim = d3.forceSimulation().stop().on('tick', () => { if (!touched) fit(false); draw(); }).on('end', finish);
+
+    function finish() {
+      if (returning) { for (const n of nodes) [n.x, n.y] = n.home; returning = false; }
+      if (layout === 'network') { for (const n of nodes) if (!n.isSeed) n.fx = n.fy = null; }
+      remember(); draw();
+    }
 
     function readTheme() {
       const css = getComputedStyle(document.documentElement);
@@ -58,50 +98,144 @@
       draw();
     }
 
-    function applyForces() {
-      sim.nodes(nodes);
-      for (const n of nodes) n.fx = n.fy = null;
-      if (layout === 'network') {
-        const core = nodes.filter((n) => n.layer < 2);
-        const deepest = d3.max(nodes, (n) => n.layer);
-        const area = d3.sum(core, (n) => (n.w + 16) * (n.h + 16));
-        const reach = Math.sqrt((area * 1.75) / Math.PI);
-        // Stretch the cloud to the shape of the window, so tiles use the space.
-        const wide = Math.max(0.6, Math.min(1.6, Math.sqrt((width || 1) / (height || 1))));
-        const degree = (l) => Math.min(l.source.links, l.target.links) || 1;
-        bands = [{ layer: 1, a: reach * wide + 45, b: reach / wide + 60 }];
-        for (let layer = 2; layer <= deepest; layer++) bands.push(placeRing(layer, bands[bands.length - 1]));
-        seed.fx = 0; seed.fy = 0;
-        const ring = (k) => {
-          for (const n of nodes) {
-            if (n.isSeed) continue;
-            if (n.layer > 1) { n.x += (n.tx - n.x) * 0.12; n.y += (n.ty - n.y) * 0.12; n.vx = n.vy = 0; continue; }
-            const ex = n.x / wide, ey = n.y * wide, r = Math.hypot(ex, ey) || 1;
-            const aim = n.links ? Math.min(r, reach * (deepest > 1 ? 0.92 : 0.72)) : reach * 0.96;
-            const pull = ((aim - r) / r) * (n.links ? 0.3 : 0.25) * k;
-            n.vx += n.x * pull; n.vy += n.y * pull;
-          }
-        };
-        sim.force('link', d3.forceLink(links.filter((l) => !l.spoke && l.source.layer < 2 && l.target.layer < 2)).id((d) => d.id).distance(95).strength((l) => 0.22 / degree(l)))
-          .force('charge', d3.forceManyBody().strength((d) => (d.isSeed ? -900 : d.layer > 1 ? 0 : -160)).distanceMax(700))
-          .force('x', d3.forceX(0).strength(0.03)).force('y', d3.forceY(0).strength(0.04))
-          .force('separate', separate(11)).force('ring', ring);
-      } else {
-        placeByYear();
-        sim.force('link', null).force('charge', null).force('ring', null).force('separate', null)
-          .force('x', d3.forceX((d) => d.tx).strength(0.3)).force('y', d3.forceY((d) => d.ty).strength(0.3));
-      }
+    function clearForces() {
+      for (const name of ['link', 'charge', 'x', 'y', 'home', 'separate', 'ring']) sim.force(name, null);
+    }
+    function glideTo(place) {
+      clearForces();
+      sim.force('x', d3.forceX((d) => place(d)[0]).strength(0.3)).force('y', d3.forceY((d) => place(d)[1]).strength(0.3));
+    }
+    function run() {
       sim.alpha(1);
-      if (calm.matches) { sim.stop(); for (let i = 0; i < 300; i++) sim.tick(); if (!touched) fit(false); draw(); } else sim.restart();
+      if (calm.matches) { sim.stop(); for (let i = 0; i < 300; i++) sim.tick(); finish(); if (!touched) fit(false); draw(); } else sim.restart();
     }
 
-    /* Sets places for an outer layer: rows of evenly spaced tiles around the layer inside it,
+    function applyForces() {
+      returning = false;
+      sim.alphaTarget(0).stop();
+      clearForces(); // the last layout's forces may point at places these tiles don't have
+      for (const n of nodes) n.fx = n.fy = null;
+      if (layout === 'network') arrangeNetwork(); else { placeByYear(); sim.nodes(nodes); glideTo((d) => [d.tx, d.ty]); }
+      run();
+    }
+
+    function arrangeNetwork() {
+      const deepest = d3.max(nodes, (n) => n.layer);
+      const keep = rec.arranged || rec.settled;
+      // Stretch the cloud to the shape of the window, so tiles use the space. A kept layout keeps its shape.
+      const wide = keep ? rec.wide : Math.max(0.6, Math.min(1.6, Math.sqrt((width || 1) / (height || 1))));
+      rec.wide = wide;
+      const place = (n) => { const p = rec.places.get(n.id); return p && p[2] === n.layer ? p.slice(0, 2) : null; };
+      const core = nodes.filter((n) => n.layer < 2);
+      for (const n of core) n.home = place(n);
+      const added = core.filter((n) => !n.home);
+      // The outer rings move when layer 1 grows, so their old places no longer apply.
+      if (added.length) for (const [id, p] of rec.places) if (p[2] > 1) rec.places.delete(id);
+      for (const n of nodes) { if (n.layer > 1) n.home = place(n); n.arriving = !n.home; }
+
+      const reach = Math.sqrt((d3.sum(core, (n) => (n.w + 16) * (n.h + 16)) * 1.75) / Math.PI);
+      if (!keep || !rec.band || (added.length && !rec.arranged)) rec.band = { layer: 1, a: reach * wide + 45, b: reach / wide + 60 };
+      else if (added.length) {
+        // Papers added to a layout someone has made go in rows around it.
+        const r = d3.quantile(core.filter((n) => n.home), 0.97, (n) => Math.hypot((Math.abs(n.home[0]) + n.w / 2) / wide, (Math.abs(n.home[1]) + n.h / 2) * wide)) || reach;
+        rec.band = { layer: 1, ...placeRows(added, { a: r * wide, b: r / wide }) };
+      }
+      bands = [rec.band];
+      for (let layer = 2; layer <= deepest; layer++) {
+        const inside = bands[bands.length - 1];
+        bands.push({ layer, ...placeRows(nodes.filter((n) => n.layer === layer), inside) });
+      }
+
+      if (keep && !nodes.some((n) => n.arriving)) { // everything has a place: go back to it
+        returning = true;
+        for (const n of nodes) if (n.x == null) [n.x, n.y] = n.home;
+        sim.nodes(nodes);
+        return glideTo((d) => d.home);
+      }
+      if (rec.arranged) {
+        for (const n of nodes) {
+          if (n.arriving) { n.home = [n.tx, n.ty]; n.x = n.tx; n.y = n.ty; } else { [n.x, n.y] = n.home; [n.fx, n.fy] = n.home; }
+        }
+        sim.nodes(nodes);
+        return makeRoom();
+      }
+
+      for (const n of nodes) {
+        if (n.home) [n.x, n.y] = n.home;
+        else if (n.layer > 1) { n.x = n.tx * 0.9; n.y = n.ty * 0.9; }
+      }
+      seed.fx = 0; seed.fy = 0;
+      sim.nodes(nodes);
+      const degree = (l) => Math.min(l.source.links, l.target.links) || 1;
+      const ring = (k) => {
+        for (const n of nodes) {
+          if (n.isSeed) continue;
+          if (n.layer > 1) { n.x += (n.tx - n.x) * 0.12; n.y += (n.ty - n.y) * 0.12; n.vx = n.vy = 0; continue; }
+          const ex = n.x / wide, ey = n.y * wide, r = Math.hypot(ex, ey) || 1;
+          const aim = n.links ? Math.min(r, reach * (deepest > 1 ? 0.92 : 0.72)) : reach * 0.96;
+          const pull = ((aim - r) / r) * (n.links ? 0.3 : 0.25) * k;
+          n.vx += n.x * pull; n.vy += n.y * pull;
+        }
+      };
+      clearForces();
+      sim.force('link', d3.forceLink(links.filter((l) => !l.spoke && l.source.layer < 2 && l.target.layer < 2)).id((d) => d.id).distance(95).strength((l) => 0.22 / degree(l)))
+        .force('charge', d3.forceManyBody().strength((d) => (d.isSeed ? -900 : d.layer > 1 ? 0 : -160)).distanceMax(700))
+        .force('x', d3.forceX(0).strength(0.03)).force('y', d3.forceY(0).strength(0.04))
+        .force('separate', separate(11, (d) => d.layer < 2)).force('ring', ring);
+    }
+
+    /* Tiles rest at home, but give way to any that are being held in place. */
+    function makeRoom() {
+      clearForces();
+      sim.force('home', (alpha) => {
+        const pull = 0.1 * Math.min(1, alpha / 0.2);
+        for (const m of nodes) {
+          if (m.fx != null) continue;
+          m.x += (m.home[0] - m.x) * pull; m.y += (m.home[1] - m.y) * pull;
+          m.vx = m.vy = 0;
+        }
+      }).force('separate', separate(8));
+    }
+
+    /* Dragging. Tiles in the way are pushed aside and drift back once there's room;
+       papers linked to the dragged one lean after it. */
+    function startDrag(n) {
+      if (returning) finish();
+      sim.stop();
+      dragged = n; hovered = n; touched = true;
+      onHover(null); canvas.style.cursor = 'grabbing';
+      for (const m of nodes) { m.home = [m.x, m.y]; m.vx = m.vy = 0; m.fx = m.fy = null; m.arriving = false; }
+      n.fx = n.x; n.fy = n.y;
+      if (!rec.arranged) { rec.arranged = true; onArrange(true); }
+      makeRoom();
+      sim.alpha(0.3).alphaTarget(0.3).restart();
+    }
+    function moveDrag(x, y) {
+      const n = dragged, dx = x - n.fx, dy = y - n.fy;
+      n.fx = n.x = x; n.fy = n.y = y;
+      if (!n.isSeed) {
+        for (const id of n.neighbours) {
+          const m = byId.get(id);
+          if (!m.isSeed) { m.home[0] += dx * 0.3; m.home[1] += dy * 0.3; }
+        }
+      }
+      draw();
+    }
+    function endDrag() {
+      dragged.home = [dragged.x, dragged.y]; // stays held where it was dropped until the rest settle
+      dragged = null; canvas.style.cursor = 'pointer';
+      sim.alphaTarget(0);
+      remember(); draw();
+    }
+
+    /* Sets places for a group of papers: rows of evenly spaced tiles around whatever is inside,
        in the order that keeps each paper as near as possible to the ones it cites. */
-    function placeRing(layer, inside) {
-      const list = nodes.filter((n) => n.layer === layer);
-      const at = (n) => (n.layer > 1 ? [n.tx, n.ty] : [n.x || 0, n.y || 0]);
+    function placeRows(list, inside) {
+      if (!list.length) return { a: inside.a + 60, b: inside.b + 60 };
+      const group = new Set(list);
+      const at = (n) => (n.layer > 1 ? (n.home || [n.tx, n.ty]) : n.home || [n.x || 0, n.y || 0]);
       for (const n of list) {
-        const cited = n.references.map((r) => byId.get(r)).filter((r) => r && r.layer < layer && r.layer > 0);
+        const cited = n.references.map((r) => byId.get(r)).filter((r) => r && !r.isSeed && !group.has(r) && r.layer <= list[0].layer);
         n.angle = cited.length ? Math.atan2(d3.sum(cited, (c) => at(c)[1]) * inside.a, d3.sum(cited, (c) => at(c)[0]) * inside.b) : 0;
       }
       list.sort((p, q) => p.angle - q.angle);
@@ -124,11 +258,10 @@
         const angles = r.list.map((_, i) => d3.bisectLeft(r.sums, ((i + 0.5) / r.list.length) * r.sums[720]) / 720 * 2 * Math.PI - Math.PI);
         r.list.forEach((n, i) => {
           n.tx = r.a * Math.cos(angles[i]); n.ty = r.b * Math.sin(angles[i]);
-          if (n.x == null) { n.x = n.tx * 0.9; n.y = n.ty * 0.9; }
         });
       }
       const depth = 30 + rows.length * step;
-      return { layer, a: inside.a + depth, b: inside.b + depth };
+      return { a: inside.a + depth, b: inside.b + depth };
     }
 
     /* One block of tiles per year, the most cited nearest the middle. Papers with no date go last. */
@@ -167,9 +300,13 @@
     }
 
     function setData(net) {
+      if (nodes.length) remember();
       const old = byId;
+      views = {};
       ({ nodes, byId } = net);
       seed = nodes.find((n) => n.isSeed);
+      rec = recordFor(seed.id);
+      onArrange(rec.arranged);
       for (const n of nodes) {
         n.w = n.isSeed ? (net.nodes.some((m) => m.layer > 1) ? 130 : 104) : 46 + Math.min(38, Math.sqrt(n.citations) * 1.05);
         n.h = (n.w * PAGE_H) / PAGE_W;
@@ -181,7 +318,7 @@
       years = ys.length ? d3.extent(ys) : [2000, 2020];
       if (years[0] === years[1]) years = [years[0] - 1, years[1] + 1];
       labelOrder = [...nodes].sort((a, b) => b.isSeed - a.isSeed || b.citations - a.citations);
-      selected = hovered = matches = null; touched = false;
+      selected = hovered = matches = dragged = null; touched = false;
       readTheme(); resize(); applyForces();
       return years;
     }
@@ -210,7 +347,7 @@
       if (!nodes.length || nodes[0].x == null) return;
       const { k } = transform;
       const focus = hovered || selected;
-      const on = (n) => (matches && !n.isSeed && !matches.has(n.id) ? false : !focus || n === focus || focus.neighbours.has(n.id));
+      const on = (n) => (matches && !n.isSeed && !matches.has(n.id) ? false : !focus || n === focus || focus.neighbours.has(n.id) || dragged);
 
       if (layout === 'timeline') paintYears(); else if (bands.length > 1) paintRings();
 
@@ -222,7 +359,7 @@
         for (const l of list) { ctx.moveTo(l.source.x, l.source.y); ctx.lineTo(l.target.x, l.target.y); }
         ctx.strokeStyle = style; ctx.globalAlpha = alpha; ctx.lineWidth = w / k; ctx.stroke(); ctx.globalAlpha = 1;
       };
-      const dim = focus || matches ? 0.3 : 1;
+      const dim = (focus && !dragged) || matches ? 0.3 : 1;
       stroke(links.filter((l) => l.spoke), theme.edge, 0.35 * dim, 0.7);
       const between = links.filter((l) => !l.spoke);
       // The more lines there are, the fainter each one is.
@@ -314,13 +451,37 @@
       }
     }
 
-    function at(event) {
-      const [px, py] = d3.pointer(event, canvas);
+    function pick(px, py) {
       const [x, y] = transform.invert([px, py]);
       const slack = 3 / transform.k;
       const hits = nodes.filter((n) => Math.abs(n.x - x) < n.w / 2 + slack && Math.abs(n.y - y) < n.h / 2 + slack);
-      return { node: d3.least(hits, (n) => Math.hypot(n.x - x, n.y - y)) || null, px, py };
+      return d3.least(hits, (n) => Math.hypot(n.x - x, n.y - y)) || null;
     }
+    function at(event) {
+      const [px, py] = d3.pointer(event, canvas);
+      return { node: pick(px, py), px, py };
+    }
+
+    // Attached before zoom, so pressing on a tile moves it and pressing on empty space moves the map.
+    let from = null;
+    d3.select(canvas).call(d3.drag().container(canvas).clickDistance(4)
+      .filter((e) => layout === 'network' && !e.ctrlKey && !e.button)
+      .subject((e) => {
+        const n = pick(e.x, e.y);
+        // On a touchscreen, tap a tile first, so swiping and pinching still move the map.
+        if (!n || (e.sourceEvent.touches && n !== selected)) return null;
+        const [x, y] = transform.apply([n.x, n.y]);
+        return { x, y, node: n };
+      })
+      .on('start', (e) => { from = [e.x, e.y]; })
+      .on('drag', (e) => {
+        if (!dragged) {
+          if (Math.hypot(e.x - from[0], e.y - from[1]) <= 4) return;
+          startDrag(e.subject.node);
+        }
+        moveDrag(...transform.invert([e.x, e.y]));
+      })
+      .on('end', () => { if (dragged) endDrag(); }));
 
     const zoom = d3.zoom().scaleExtent([0.05, 8]).on('zoom', (e) => {
       transform = e.transform;
@@ -329,12 +490,12 @@
     });
     d3.select(canvas).call(zoom).on('dblclick.zoom', null)
       .on('pointermove', (e) => {
-        if (e.pointerType === 'touch' || e.buttons) return;
+        if (e.pointerType === 'touch' || e.buttons || dragged) return;
         const hit = at(e);
         if (hit.node !== hovered) { hovered = hit.node; canvas.style.cursor = hovered ? 'pointer' : ''; draw(); }
         onHover(hovered && hovered.w * transform.k < PREVIEW_BELOW ? hovered : null, hit.px, hit.py);
       })
-      .on('pointerleave', () => { hovered = null; onHover(null); draw(); })
+      .on('pointerleave', () => { if (dragged) return; hovered = null; onHover(null); draw(); })
       .on('click', (e) => onSelect(at(e).node));
 
     new ResizeObserver(resize).observe(canvas);
@@ -346,7 +507,25 @@
 
     return {
       setData, fit: () => { touched = false; fit(true); },
-      setLayout(l) { layout = l; touched = false; if (seed) applyForces(); },
+      setLayout(l) {
+        if (l === layout) return;
+        if (dragged) endDrag();
+        remember();
+        views[layout] = { transform, touched };
+        layout = l; hovered = null;
+        const view = views[l];
+        touched = !!(view && view.touched);
+        if (!seed) return;
+        if (touched) d3.select(canvas).call(zoom.transform, view.transform);
+        applyForces();
+      },
+      reset() {
+        try { sessionStorage.removeItem(storeKey(seed.id)); } catch { /* storage blocked */ }
+        records.set(seed.id, { places: new Map(), arranged: false, settled: false, band: null, wide: 1 });
+        rec = records.get(seed.id);
+        views = {}; touched = false; onArrange(false);
+        if (layout === 'network') { for (const n of nodes) { delete n.x; delete n.y; n.vx = n.vy = 0; } applyForces(); }
+      },
       select(n) { selected = n; draw(); },
       highlight(ids) { matches = ids; draw(); },
       zoomBy(f) { touched = true; d3.select(canvas).call(zoom.scaleBy, f); },
