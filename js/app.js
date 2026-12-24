@@ -10,7 +10,12 @@
   let request = null, previewed = null, citingTimer = 0;
 
   const map = createMap($('map'), {
-    onSelect: (n) => select(n && n.isSeed ? null : n),
+    onSelect(n, { byTouch, network }) {
+      if (!n || n.isSeed) return select(null);
+      // There's no hovering on a touchscreen, so the first tap shows the paper and the second centres on it.
+      if (!network || (byTouch && n !== state.selected)) return select(n);
+      centreOn(n);
+    },
     topSpace: () => $('controls').offsetHeight,
     onArrange: (moved) => { $('reset').hidden = !moved; },
     onHover(n) {
@@ -98,10 +103,23 @@
     $('choices').replaceChildren(el('h2', 'Which article is it?'), list);
   }
 
+  /* Makes a paper on the map the new central article. */
+  function centreOn(n) {
+    if (!n.citations) {
+      select(n);
+      return status(`Nothing cites “${n.title}” yet, so it can’t be the centre of a map.`, 'error');
+    }
+    run(`Loading papers that cite “${n.title}”…`, (signal) => open(n, signal));
+  }
+
+  const opened = new Map(); // articles already looked up, so going back to one is instant
+
   async function open(seed, signal) {
-    status('Loading citing papers…', 'busy');
-    const batch = await citingPapers(seed.id, { order: state.order, from: 1, pages: PAGES_PER_LOAD }, signal);
+    const visit = seed.id + state.order;
+    if (!opened.has(visit)) status('Loading citing papers…', 'busy');
+    const batch = opened.get(visit) || await citingPapers(seed.id, { order: state.order, from: 1, pages: PAGES_PER_LOAD }, signal);
     if (!batch.total) throw new LookupError(`OpenAlex lists no papers citing “${seed.title}” yet, so there’s nothing to map.`);
+    opened.set(visit, batch);
     Object.assign(state, { seed, papers: batch.papers, total: batch.total, nextPage: batch.nextPage, outer: [] });
     const hash = '#' + (seed.doi || seed.id);
     if (safeHash() !== hash.slice(1)) history.pushState(null, '', '#' + encodeURI(hash.slice(1)));
@@ -226,9 +244,9 @@
     const box = $('selected'), n = state.selected;
     box.hidden = !n;
     if (!n) return box.replaceChildren();
-    const go = el('button', 'Map who cites this', { type: 'button', className: 'primary' });
+    const go = el('button', 'Make this the centre', { type: 'button', className: 'primary' });
     go.disabled = !n.citations;
-    go.onclick = () => run('Loading citing papers…', (signal) => open(n, signal));
+    go.onclick = () => centreOn(n);
     const close = el('button', 'Close', { type: 'button' });
     close.onclick = () => select(null);
     const actions = el('p', null, { className: 'actions' }); actions.append(go, close);
@@ -268,7 +286,12 @@
 
   for (const f of document.querySelectorAll('form.lookup')) f.onsubmit = (e) => { e.preventDefault(); lookUp(f.elements.q.value); };
   for (const b of document.querySelectorAll('[data-example]')) b.onclick = () => { $('start-q').value = b.dataset.example; lookUp(b.dataset.example); };
-  for (const r of document.querySelectorAll('[name=layout]')) r.onchange = () => map.setLayout(r.value);
+  for (const r of document.querySelectorAll('[name=layout]')) r.onchange = () => {
+    $('group-control').hidden = r.value !== 'network'; // grouping only applies to the network
+    map.setLayout(r.value);
+  };
+  $('group').checked = false;
+  $('group').onchange = () => map.setGrouped($('group').checked);
   $('fit').onclick = () => map.fit();
   $('reset').onclick = () => map.reset();
   $('zoom-in').onclick = () => map.zoomBy(1.4);

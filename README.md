@@ -12,6 +12,10 @@ Each paper is drawn as a small front page: journal, year, title, authors, the fi
 
 - **Network:** your article is in the centre, with the papers around it in rings by year. The newest year is the ring nearest the middle, and older years are further out. Within a ring, papers sit as close as possible to the ones they are linked to.
 
+  Click a paper to make it the new central article; your browser's back button returns to the last one. On a touchscreen, the first tap shows the paper and the second centres on it. If nothing cites a paper, it can't be the centre.
+
+  Tick **Group by journal** to put papers in blocks by journal instead of rings by year, with the journal's name above. The blocks with most papers sit nearest the middle, newest papers first. Journals with only one paper on the map share a block at the bottom.
+
   Drag a tile to move it: others make room, and papers linked to it lean the same way. Your layout is kept until you close the tab, including when you switch to the linear view, change layers or reload. **Reset tiles** undoes it. On a touchscreen, tap a tile before dragging it.
 - **Linear:** papers are grouped by publication year, with the most cited nearest the middle.
 - The band across the top shows the year: darker is newer. Larger pages are cited more.
@@ -48,6 +52,7 @@ OpenAlex allows a limited number of free requests a day. If you reach the limit,
 | `js/openalex.js` | Fetches citation data; replace this to use another source |
 | `js/network.js` | Works out who cites whom |
 | `js/rings.js` | Works out the rings of the network view |
+| `js/journals.js` | Works out the journal blocks |
 | `js/tile.js` | Draws one article as a front page |
 | `js/map.js` | Arranges and draws the map |
 | `js/app.js` | Connects the page to the rest |

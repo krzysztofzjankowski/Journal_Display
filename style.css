@@ -34,7 +34,7 @@ button:hover:not(:disabled) { background: var(--wash); }
 button:disabled { opacity: .5; cursor: default; }
 button.primary { background: var(--action); border-color: var(--action); color: var(--on-action); font-weight: 600; }
 button.primary:hover:not(:disabled) { background: var(--action); filter: brightness(1.12); }
-input:not([type=radio], [type=range]), select { background: var(--paper); border: 1px solid var(--ink-soft); border-radius: 4px; padding: 6px 9px; min-width: 0; }
+input:not([type=radio], [type=range], [type=checkbox]), select { background: var(--paper); border: 1px solid var(--ink-soft); border-radius: 4px; padding: 6px 9px; min-width: 0; }
 :focus-visible { outline: 3px solid var(--seed); outline-offset: 2px; }
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -74,22 +74,24 @@ header > button { margin-left: auto; }
 .home { font-weight: 750; font-size: 18px; letter-spacing: -.01em; color: var(--ink); text-decoration: none; white-space: nowrap; }
 #stage { position: relative; overflow: hidden; }
 #map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-.tools { position: absolute; top: 14px; left: 16px; right: 160px; pointer-events: none; }
-#controls { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.tools { position: absolute; top: 14px; left: 16px; right: 148px; pointer-events: none; }
+#controls { display: flex; flex-wrap: wrap; gap: 8px 10px; }
 #controls > * { pointer-events: auto; }
 #stage .status { width: fit-content; max-width: 420px; margin-top: 8px; padding: 8px 12px; background: var(--paper); border-left: 4px solid var(--action); }
 #stage .status:empty { display: none; }
 #stage .status.error { border-color: var(--error); }
 .layout { position: relative; display: flex; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
 .layout input { position: absolute; opacity: 0; }
-.layout span { display: block; padding: 6px 14px; border-radius: 3px; cursor: pointer; }
+.layout span { display: block; padding: 6px 12px; border-radius: 3px; cursor: pointer; }
 .layout input:checked + span { background: var(--action); color: var(--on-action); font-weight: 600; }
 .layout input:focus-visible + span { outline: 3px solid var(--seed); outline-offset: 2px; }
-.depth, .least { height: 38px; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
+.depth, .least, .group { height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 10px; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
+.group { gap: 7px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.group input { width: 16px; height: 16px; margin: 0; accent-color: var(--action); }
 .depth label, .least label { font-weight: 600; white-space: nowrap; }
-.least input { width: 150px; margin: 0; accent-color: var(--action); cursor: pointer; }
-.least output { min-width: 56px; font-variant-numeric: tabular-nums; text-align: right; }
-.track { display: block; width: 132px; }
+.least input { width: 90px; margin: 0; accent-color: var(--action); cursor: pointer; }
+.least output { min-width: 50px; font-variant-numeric: tabular-nums; text-align: right; }
+.track { display: block; width: 92px; }
 .track input { display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--action); cursor: pointer; }
 .stops { display: flex; justify-content: space-between; padding: 0 5px; font-size: 11px; line-height: 12px; }
 .stops i { font-style: normal; }
