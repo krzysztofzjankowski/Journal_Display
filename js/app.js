@@ -373,7 +373,6 @@
       ['Density', `${decimal(s.density * 100, 1)}%`, 'Share of all possible pairs of papers that are linked'],
       ['Unlinked papers', share(s.unlinked, s.papers), 'Neither cite nor are cited by others here'],
       ['Years', s.years ? (s.years[0] === s.years[1] ? String(s.years[0]) : s.years.join('–')) : 'None'],
-      s.medianYear && ['Median year', String(s.medianYear)],
       ['Journals and other sources', fmt(s.journals)],
     ]);
     $('stats-cluster-note').textContent = `A cluster is a paper cited by at least ${fmt(Math.max(1, state.size))} ${state.size > 1 ? 'others' : 'other'} here, with the papers citing it.`;

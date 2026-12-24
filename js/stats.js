@@ -31,13 +31,12 @@
     const ranked = papers.filter((n) => citers.get(n.id).length).sort((a, b) => citers.get(b.id).length - citers.get(a.id).length || b.citations - a.citations);
     const hubs = ranked.filter((n) => citers.get(n.id).length >= least), cites = new Map();
     for (const h of hubs) for (const id of citers.get(h.id)) cites.set(id, (cites.get(id) || 0) + 1);
-    const years = papers.map((n) => n.year).filter(Boolean).sort((a, b) => a - b), mid = years.length / 2;
+    const years = papers.map((n) => n.year).filter(Boolean).sort((a, b) => a - b);
     return {
       papers: count, loaded: nodes.filter((n) => !n.isSeed).length, centres: centres.length,
       layers: [1, 2, 3].map((l) => papers.filter((n) => n.layer === l).length),
       citations, average: count ? citations / count : 0, density: count > 1 ? pairs / ((count * (count - 1)) / 2) : 0,
       years: years.length ? [years[0], years[years.length - 1]] : null,
-      medianYear: years.length ? Math.round((years[Math.ceil(mid) - 1] + years[Math.floor(mid)]) / 2) : null,
       journals: new Set(papers.map((n) => n.venue).filter(Boolean)).size,
       unlinked: papers.filter((n) => !near.get(n.id).size).length,
       clusters: hubs.length, largest: hubs.length ? citers.get(hubs[0].id).length : 0,

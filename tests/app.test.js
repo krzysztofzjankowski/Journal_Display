@@ -196,7 +196,7 @@ test('figures describe only the papers showing', () => {
   const s = networkStats(net);
   assert.equal(s.papers, 7); assert.equal(s.citations, 5); assert.equal(s.unlinked, 1); assert.equal(s.journals, 2);
   assert.ok(Math.abs(s.density - 5 / 21) < 1e-9);
-  assert.deepEqual(s.years, [2005, 2012]); assert.equal(s.medianYear, 2009);
+  assert.deepEqual(s.years, [2005, 2012]);
   assert.equal(s.clusters, 3); assert.equal(s.largest, 3); assert.equal(s.bridging, 1);
   assert.equal(s.groups, 2); assert.equal(s.largestGroup, 4);
   assert.ok(Math.abs(s.clustering - 3 / 5) < 1e-9); // pairs around A: 3, around B: 1, around C: 1
