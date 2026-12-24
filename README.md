@@ -40,6 +40,10 @@ The **Cited by at least** slider hides papers cited fewer times than you choose,
 
 The **Years** slider has two dots: the left one sets the earliest year shown and the right one the latest. Put them together to see a single year. Papers with no date show only while the slider covers every year. In the network view, only years with a paper showing get a ring, so the map gains and loses rings as you drag. It works alongside **Cited by at least**, and also applies to the list and the CSV.
 
+## Showing only clusters
+
+Press **Only Show Clusters** to keep just the articles that another article on the map cites, and the articles citing them. Citing a central article doesn't count, since every paper on the map does. It looks only at papers the sliders leave showing, so narrowing the years can break up a cluster. Press it again to bring everything back.
+
 ## How much it loads
 
 It loads the 300 most cited papers first, or the newest if you choose. **Load more papers** adds up to 300 at a time. Links are only drawn between papers already loaded.

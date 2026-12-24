@@ -27,6 +27,17 @@
     return { nodes, links, byId };
   }
 
+  /* Of the papers still showing, hides those with no citation to or from another one. Links to
+     the articles at the centre don't count, as every paper has one. */
+  function hideUnclustered({ nodes, links, byId }) {
+    const kept = new Set();
+    for (const l of links) {
+      if (l.spoke || byId.get(l.source).hidden || byId.get(l.target).hidden) continue;
+      kept.add(l.source); kept.add(l.target);
+    }
+    for (const n of nodes) if (!n.isSeed && !kept.has(n.id)) n.hidden = true;
+  }
+
   const PARTICLES = /^(van|von|der|den|de|del|della|di|da|dos|du|la|le|ter|ten|bin|al)$/i;
   function surname(name) {
     const parts = name.trim().split(/\s+/);
@@ -55,6 +66,6 @@
     return '\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
   }
 
-  root.network = { buildNetwork, shortCite, toCsv };
-  if (typeof module !== 'undefined') module.exports = { buildNetwork, shortCite, toCsv, surname };
+  root.network = { buildNetwork, hideUnclustered, shortCite, toCsv };
+  if (typeof module !== 'undefined') module.exports = { buildNetwork, hideUnclustered, shortCite, toCsv, surname };
 })(typeof window !== 'undefined' ? window : globalThis);

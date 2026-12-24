@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { identify } = require('../js/identify.js');
 const { toPaper, firstSentence } = require('../js/openalex.js');
-const { buildNetwork, shortCite, toCsv, surname } = require('../js/network.js');
+const { buildNetwork, hideUnclustered, shortCite, toCsv, surname } = require('../js/network.js');
 
 test('recognises DOIs, links and titles', () => {
   const cases = {
@@ -124,4 +124,15 @@ test('several articles at the centre', () => {
       assert.ok(Math.abs(ax - bx) >= (a.w + b.w) / 2 || Math.abs(ay - by) >= (a.h + b.h) / 2, a.id + ' overlaps ' + b.id);
     }
   }
+});
+
+test('only shows clusters', () => {
+  const p = (id, references) => ({ id, references, citations: 1, authors: [], title: id });
+  const net = buildNetwork(p('S', []), [[p('A', ['S']), p('B', ['S', 'A']), p('C', ['S', 'B']), p('ALONE', ['S'])]]);
+  const showing = () => net.nodes.filter((n) => !n.hidden).map((n) => n.id);
+  hideUnclustered(net);
+  assert.deepEqual(showing(), ['S', 'A', 'B', 'C']);
+  for (const n of net.nodes) n.hidden = n.id === 'B'; // hidden by a slider, which leaves A and C on their own
+  hideUnclustered(net);
+  assert.deepEqual(showing(), ['S']);
 });

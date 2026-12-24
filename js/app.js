@@ -1,12 +1,12 @@
 (function () {
   const { findPaper, searchTitle, citingPapers, nextLayer, LookupError } = openalex;
-  const { buildNetwork, shortCite, toCsv } = network;
+  const { buildNetwork, hideUnclustered, shortCite, toCsv } = network;
   const PAGES_PER_LOAD = 3; // 100 papers a page
   const OUTER_LAYER = 150; // most papers shown in each of layers 2 and 3
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => n.toLocaleString('en-GB');
 
-  const state = { seed: null, papers: [], added: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [], least: 0, years: [], from: null, to: null };
+  const state = { seed: null, papers: [], added: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [], least: 0, years: [], from: null, to: null, clusters: false };
   let request = null, previewed = null, citingTimer = 0;
 
   const map = createMap($('map'), {
@@ -254,13 +254,14 @@
     }
 
     const limited = state.from != null || state.to != null, note = $('limits-note');
-    note.hidden = !state.net || (!n && !limited);
+    note.hidden = !state.net || (!n && !limited && !state.clusters);
     if (note.hidden) return;
     const rules = [];
     if (limited) rules.push(from === to ? `from ${from}` : `from ${from} to ${to}`);
     if (n) rules.push(`cited by at least ${fmt(n)} ${n === 1 ? 'other' : 'others'}`);
+    if (state.clusters) rules.push('in a cluster');
     const undated = limited ? state.net.nodes.filter((p) => !p.isSeed && !p.year).length : 0;
-    note.textContent = `${fmt(papers().length)} of the ${fmt(state.net.nodes.filter((p) => !p.isSeed).length)} loaded papers are ${rules.join(' and ')}. The rest are hidden${undated ? `, including ${fmt(undated)} with no date` : ''}.`;
+    note.textContent = `${fmt(papers().length)} of the ${fmt(state.net.nodes.filter((p) => !p.isSeed).length)} loaded papers are ${rules.length > 2 ? `${rules[0]}, ${rules[1]} and ${rules[2]}` : rules.join(' and ')}. The rest are hidden${undated ? `, including ${fmt(undated)} with no date` : ''}.`;
   }
 
   /* Lists the subjects and layers now showing, keeping the current choice where it still applies. */
@@ -287,6 +288,7 @@
     const { from, to, least } = state;
     const outside = (n) => (from != null && !(n.year >= from)) || (to != null && !(n.year && n.year <= to));
     for (const n of state.net.nodes) n.hidden = !n.isSeed && (n.citations < least || outside(n));
+    if (state.clusters) hideUnclustered(state.net);
   }
 
   function card(p) {
@@ -415,6 +417,11 @@
     $(id).onchange = () => { if (state.net) { cancelAnimationFrame(sliderFrame); hidePapers(true); } };
   };
   slider('least', () => { state.least = STEPS[+$('least').value]; });
+  $('clusters').onclick = () => {
+    state.clusters = !state.clusters;
+    $('clusters').setAttribute('aria-pressed', String(state.clusters));
+    if (state.net) hidePapers(true);
+  };
   // Each dot stops at the other, so they can meet on a single year but not cross. Dragging from
   // where they meet moves whichever dot suits the direction, as only one of them can be on top.
   let met = null;
