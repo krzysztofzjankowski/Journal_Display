@@ -23,7 +23,7 @@ Each paper is drawn as a small front page: journal, year, title, authors, the fi
   **Spread Visible Tiles** spaces the papers still showing evenly round the whole circle, closing the gaps left by filters. Each stays in its year's ring, and boxes stay together. Papers that come back afterwards are given room. **Reset tiles** undoes this too.
 - Lines have an arrowhead at the paper being cited, so they point from the citing paper to the one it cites.
 - **Linear:** papers are grouped by publication year, with the most cited nearest the middle.
-- The band across the top shows the year: darker is newer. Larger pages are cited more.
+- The band across the top shows the year: darker is newer. Larger tiles are cited by more of the other papers on the map, not more in all literature, so sizes change as you load papers or layers.
 
 ## Network layers
 

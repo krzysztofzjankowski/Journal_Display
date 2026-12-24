@@ -39,9 +39,9 @@
     return force;
   }
 
-  /* A tile's width grows with how often the paper is cited: about 36 for none, 59 for 100, 98 for
-     1,000 and 158 for 10,000. It rises more and more slowly, so one famous paper can't swamp the map. */
-  const tileWidth = (citations) => 36 + 150 * (1 - Math.exp(-Math.sqrt(Math.max(0, citations)) / 60));
+  /* A tile's width grows with how many other papers on the map cite it: 42 for none, 57 for 1,
+     74 for 5 and 115 for 50. It rises more and more slowly, so one paper can't swamp the map. */
+  const tileWidth = (citers) => 42 + 115 * (1 - Math.exp(-Math.sqrt(citers) / 7));
 
   function createMap(canvas, { onSelect, onHover, onArrange, onCentre, topSpace, boxButton }) {
     const ctx = canvas.getContext('2d');
@@ -59,11 +59,12 @@
        the direction each paper takes when every year is showing. `boxes` holds the papers boxed up
        with the ones citing them. `spread` means the papers showing have been spread out to fill the
        map, leaving no places for hidden ones. `rest` is where tiles go back to when a box is undone, and
+       `widths` is how wide tiles were when placed: one that has grown since needs more room.
        `tidy` means nothing but boxes has changed the automatic layout. */
     const records = new Map();
     let rec = null;
     const storeKey = (id) => 'citation-map-sized:' + id;
-    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null, centres: '', boxes: [], rest: new Map(), tidy: false, spread: false });
+    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null, centres: '', boxes: [], rest: new Map(), tidy: false, spread: false, widths: new Map() });
 
     const recordKey = () => seed.id + (grouped ? ':journals' : '');
     const mode = () => (layout === 'timeline' ? 'timeline' : grouped ? 'journals' : 'rings');
@@ -73,7 +74,7 @@
         const r = blank();
         try {
           const kept = JSON.parse(sessionStorage.getItem(storeKey(id)));
-          if (kept) Object.assign(r, { arranged: true, spread: !!kept.spread, tidy: !!kept.tidy, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, centres: kept.centres || '', boxes: (kept.boxes || []).map(([hub, pins, colour = 0, moved = false]) => ({ hub, pins: new Map(pins), colour, moved })), rest: new Map(kept.rest), blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
+          if (kept) Object.assign(r, { arranged: true, spread: !!kept.spread, tidy: !!kept.tidy, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, centres: kept.centres || '', boxes: (kept.boxes || []).map(([hub, pins, colour = 0, moved = false]) => ({ hub, pins: new Map(pins), colour, moved })), rest: new Map(kept.rest), widths: new Map(kept.widths), blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
         } catch { /* storage blocked or unreadable: start fresh */ }
         records.set(id, r);
       }
@@ -95,9 +96,10 @@
         if (!inLayout(n) || (rec.spread && !laid.has(n.id) && !rec.places.has(n.id))) continue; // keeps the place it had when its year was last showing
         const [x, y] = gliding ? n.goal : [n.x, n.y];
         rec.places.set(n.id, [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+        rec.widths.set(n.id, Math.round(n.w * 10) / 10);
       }
       if (!rec.arranged) return;
-      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ spread: rec.spread, tidy: rec.tidy, wide: rec.wide, rings: rec.rings, centre: rec.centre, centres: rec.centres, boxes: rec.boxes.map((b) => [b.hub, [...b.pins], b.colour, b.moved]), rest: [...rec.rest], blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
+      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ spread: rec.spread, tidy: rec.tidy, wide: rec.wide, rings: rec.rings, centre: rec.centre, centres: rec.centres, boxes: rec.boxes.map((b) => [b.hub, [...b.pins], b.colour, b.moved]), rest: [...rec.rest], widths: [...rec.widths], blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
     }
 
     const sim = d3.forceSimulation().stop().on('tick', draw).on('end', finish);
@@ -176,7 +178,7 @@
         n.goal = n.home = [n.x, n.y];
       }
       const sameRings = grouped || (rec.centre && rec.rings.length === ringYears.size && rec.rings.every((r) => ringYears.has(r.year)));
-      if (rec.arranged && sameRings && sameCentres && placed.every((n) => rec.places.has(n.id))) {
+      if (rec.arranged && sameRings && sameCentres && placed.every((n) => rec.places.has(n.id) && n.w <= (rec.widths.get(n.id) || 0) + 0.1)) {
         // Everything has a place in the layout someone made: go back to it.
         for (const n of placed) { n.goal = rec.places.get(n.id).slice(); if (n.x == null) [n.x, n.y] = n.goal; }
         sim.nodes(nodes);
@@ -448,7 +450,7 @@
       rec = recordFor(recordKey());
       onArrange(rec.arranged); onHover(null);
       for (const n of nodes) {
-        n.w = n.isSeed ? 130 : tileWidth(n.citations);
+        n.w = n.isSeed ? 130 : tileWidth([...n.citedBy].filter((id) => !byId.get(id).isSeed).length);
         n.h = (n.w * PAGE_H) / PAGE_W;
         const o = old.get(n.id);
         if (o && o.x != null) { n.x = o.x; n.y = o.y; } else { delete n.x; delete n.y; }
@@ -459,7 +461,7 @@
       const ys = nodes.map((n) => n.year).filter(Boolean);
       years = ys.length ? d3.extent(ys) : [2000, 2020];
       if (years[0] === years[1]) years = [years[0] - 1, years[1] + 1];
-      labelOrder = [...nodes].sort((a, b) => b.isSeed - a.isSeed || b.citations - a.citations);
+      labelOrder = [...nodes].sort((a, b) => b.isSeed - a.isSeed || b.w - a.w || b.citations - a.citations);
       selected = hovered = matches = dragged = null; touched = false;
       readTheme(); resize(); applyForces();
       return years;
