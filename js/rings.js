@@ -1,10 +1,11 @@
-/* Works out where papers go when arranged by year: the article in the middle, the newest year
-   on the ring nearest to it, older years further out. Pure geometry; no drawing here.
+/* Works out where papers go when arranged by year: the article in a circle of its own in the
+   middle, the newest year on the ring nearest to it, older years further out. Pure geometry; no drawing here.
 
    Rings are ellipses, stretched by `wide` to suit the window. A ring's radius r reaches
    r * wide across and r / wide up. */
 (function (root) {
   const TAU = Math.PI * 2;
+  const CENTRE = 190;    // least radius of the central circle
   const YEAR_GAP = 42;   // least distance between one year and the next
   const LABEL_HALF = 62; // half-width of the lane kept clear above the middle for the year labels
 
@@ -35,6 +36,7 @@
     const seed = nodes.find((n) => n.isSeed);
     const papers = nodes.filter((n) => !n.isSeed);
     const places = new Map([[seed.id, [0, 0]]]);
+    const centre = Math.max(CENTRE, Math.hypot(seed.w / 2 / wide, (seed.h / 2) * wide) + 70);
     const angle = directions(papers, known);
 
     // A coarse grid of what's been placed, so checking for a clash only looks nearby.
@@ -86,7 +88,7 @@
     const order = [...byYear.keys()].sort((a, b) => (b === null ? -1 : a === null ? 1 : b - a)); // undated last, outermost
 
     const rings = [];
-    let r = 120;
+    let r = centre + 72; // far enough out that tiles clear the central circle
     for (const year of order) {
       const list = byYear.get(year).sort((a, b) => b.w - a.w || a.id.localeCompare(b.id));
       // One tidy ring if a little extra room allows it; otherwise as many rows as it takes.
@@ -109,11 +111,11 @@
       r = last + YEAR_GAP;
     }
     rings.forEach((ring, i) => {
-      ring.inner = i ? rings[i - 1].outer : 0;
+      ring.inner = i ? rings[i - 1].outer : centre;
       ring.outer = i < rings.length - 1 ? (ring.last + rings[i + 1].first) / 2 : ring.last + YEAR_GAP;
       ring.mid = (ring.first + ring.last) / 2;
     });
-    return { places, rings };
+    return { places, rings, centre };
   }
 
   root.rings = { ringLayout };

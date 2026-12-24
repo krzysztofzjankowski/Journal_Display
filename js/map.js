@@ -55,7 +55,7 @@
     const records = new Map();
     let rec = null;
     const storeKey = (id) => 'citation-map-years:' + id;
-    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null });
+    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null });
 
     const recordKey = () => seed.id + (grouped ? ':journals' : '');
     const mode = () => (layout === 'timeline' ? 'timeline' : grouped ? 'journals' : 'rings');
@@ -65,7 +65,7 @@
         const r = blank();
         try {
           const kept = JSON.parse(sessionStorage.getItem(storeKey(id)));
-          if (kept) Object.assign(r, { arranged: true, wide: kept.wide, rings: kept.rings, blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
+          if (kept) Object.assign(r, { arranged: true, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
         } catch { /* storage blocked or unreadable: start fresh */ }
         records.set(id, r);
       }
@@ -88,7 +88,7 @@
         rec.places.set(n.id, [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
       }
       if (!rec.arranged) return;
-      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ wide: rec.wide, rings: rec.rings, blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
+      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ wide: rec.wide, rings: rec.rings, centre: rec.centre, blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
     }
 
     const sim = d3.forceSimulation().stop().on('tick', draw).on('end', finish);
@@ -154,7 +154,7 @@
         if (n.x == null) n.x = n.y = 0;
         n.goal = n.home = [n.x, n.y];
       }
-      const sameRings = grouped || (rec.rings.length === ringYears.size && rec.rings.every((r) => ringYears.has(r.year)));
+      const sameRings = grouped || (rec.centre && rec.rings.length === ringYears.size && rec.rings.every((r) => ringYears.has(r.year)));
       if (rec.arranged && sameRings && placed.every((n) => rec.places.has(n.id))) {
         // Everything has a place in the layout someone made: go back to it.
         for (const n of placed) { n.goal = rec.places.get(n.id).slice(); if (n.x == null) [n.x, n.y] = n.goal; }
@@ -173,7 +173,7 @@
         // With some years left out, papers still take roughly the direction they have on the full map.
         if (!rec.arranged && !all && !(rec.angles && nodes.every((n) => n.isSeed || rec.angles.has(n.id)))) rec.angles = anglesOf(ringLayout(nodes, { wide }).places);
         const known = rec.arranged ? anglesOf(rec.places) : all ? null : rec.angles;
-        ({ places, rings: rec.rings } = ringLayout(placed, { wide, known }));
+        ({ places, rings: rec.rings, centre: rec.centre } = ringLayout(placed, { wide, known }));
         if (all && !rec.arranged) rec.angles = anglesOf(places);
         rec.mids = new Map([...before.mids, ...rec.rings.map((r) => [r.year, r.mid])]);
       }
@@ -496,6 +496,10 @@
         ctx.fillStyle = theme.stage; ctx.fill();
         if (i % 2 === 0) { ctx.globalAlpha = 0.2; ctx.fillStyle = theme.edge; ctx.fill(); ctx.globalAlpha = 1; }
       });
+      ctx.beginPath(); ctx.ellipse(0, 0, rec.centre * rec.wide, rec.centre / rec.wide, 0, 0, 7);
+      ctx.fillStyle = theme.stage; ctx.fill();
+      ctx.fillStyle = theme.seed; ctx.globalAlpha = 0.1; ctx.fill();
+      ctx.globalAlpha = 0.7; ctx.strokeStyle = theme.seed; ctx.lineWidth = 1.5 / transform.k; ctx.stroke();
       ctx.restore();
     }
 
@@ -507,6 +511,8 @@
         const text = r.year === null ? 'No date' : String(r.year);
         return { text, x, y, w: ctx.measureText(text).width + 10 };
       });
+      const [x, y] = transform.apply([0, -rec.centre / rec.wide]), text = 'Central Article';
+      all.unshift({ text, x, y: y + 12, w: ctx.measureText(text).width + 10, central: true });
       const last = all[all.length - 1];
       let clear = Infinity;
       return all.filter((s) => {
@@ -517,10 +523,10 @@
     }
     function paintRingNames(names) {
       ctx.font = '600 11.5px "Schibsted Grotesk", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      for (const { text, x, y, w } of names) {
+      for (const { text, x, y, w, central } of names) {
         ctx.globalAlpha = 0.92; ctx.fillStyle = theme.stage;
         ctx.beginPath(); ctx.roundRect(x - w / 2, y - 7.5, w, 15, 3); ctx.fill(); ctx.globalAlpha = 1;
-        ctx.fillStyle = theme['ink-soft']; ctx.fillText(text, x, y + 0.5);
+        ctx.fillStyle = central ? theme.ink : theme['ink-soft']; ctx.fillText(text, x, y + 0.5);
       }
     }
 

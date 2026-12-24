@@ -70,7 +70,8 @@ test('rings run from the newest year outwards, without overlaps', () => {
   const { ringLayout } = require('../js/rings.js');
   const nodes = [{ id: 'S', isSeed: true, year: 2004, w: 104, h: 147, neighbours: new Set() }];
   for (let i = 0; i < 260; i++) nodes.push({ id: 'P' + i, year: i % 40 === 0 ? null : 2025 - Math.floor((i * i) / 3400), subject: 's' + (i % 4), w: 50 + (i % 30), h: (50 + (i % 30)) * 1.41, neighbours: new Set(['P' + ((i * 7) % 260)]) });
-  const { places, rings } = ringLayout(nodes, { wide: 1.2 });
+  const { places, rings, centre } = ringLayout(nodes, { wide: 1.2 });
+  assert.equal(rings[0].inner, centre);
   assert.equal(places.size, nodes.length);
   assert.equal(rings[0].year, 2025);
   assert.equal(rings.at(-1).year, null);
