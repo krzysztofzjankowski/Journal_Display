@@ -15,13 +15,12 @@
     const spots = new Map(), order = [[...papers].sort(best)[0]], met = new Set([order[0].id]);
     for (const n of order) for (const m of near.get(n.id).filter((id) => !met.has(id)).map((id) => mine.get(id)).sort(best)) { met.add(m.id); order.push(m); }
     const taken = board(Math.max(...papers.map((n) => Math.max(n.w, n.h))) + 9), full = new Map(), extra = papers.length < 12 ? 14 : 3;
-    const step = papers.length > 400 ? 22 : 11; // a coarser search keeps big groups quick
     for (const n of order) {
       const to = near.get(n.id).map((id) => spots.get(id)).filter(Boolean);
       const x = to.length ? to.reduce((t, p) => t + p[0], 0) / to.length : 0, y = to.length ? to.reduce((t, p) => t + p[1], 0) / to.length : 0;
       // The space around a much-cited paper fills up, so later ones start looking further out.
-      const key = Math.round(x / 60) + ' ' + Math.round(y / 60);
-      let found = null, r = Math.max(0, (full.get(key) || 0) - 60);
+      const key = Math.round(x / 40) + ' ' + Math.round(y / 40), step = 11;
+      let found = null, r = Math.max(0, (full.get(key) || 0) - step * 3);
       for (; !found; r += step) {
         const tries = r ? Math.ceil((Math.PI * 2 * r) / (step * 1.6)) : 1;
         for (let i = 0; i < tries && !found; i++) {
