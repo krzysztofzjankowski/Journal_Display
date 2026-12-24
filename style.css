@@ -95,7 +95,7 @@ header > button { margin-left: auto; }
 .years b { font-weight: 600; }
 .years output { min-width: 76px; font-variant-numeric: tabular-nums; text-align: right; }
 /* Two sliders share one track. Only their dots take the pointer, so both can be reached. */
-.pair { position: relative; display: block; width: 150px; height: 20px; }
+.pair { position: relative; isolation: isolate; display: block; width: 150px; height: 20px; }
 .pair::before, .pair::after { content: ""; position: absolute; top: 7px; height: 6px; border-radius: 3px; }
 .pair::before { left: 0; right: 0; background: var(--wash); border: 1px solid var(--edge); }
 .pair::after { left: calc(8px + (100% - 16px) * var(--low, 0)); right: calc(8px + (100% - 16px) * (1 - var(--high, 1))); background: var(--action); }
