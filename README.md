@@ -33,4 +33,6 @@ OpenAlex allows a limited number of free requests a day. If you reach the limit,
 | `js/map.js` | Arranges and draws the map |
 | `js/app.js` | Connects the page to the rest |
 
+After changing a CSS or JS file, raise the `?v=` number in `index.html` so browsers fetch the new version.
+
 Run the tests with `node --test` (Node 20 or later). `vendor/` holds D3 (ISC licence) and the Schibsted Grotesk and Source Serif 4 fonts (Open Font License).
