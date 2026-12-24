@@ -1,11 +1,12 @@
 (function () {
-  const { findPaper, searchTitle, citingPapers, LookupError } = openalex;
+  const { findPaper, searchTitle, citingPapers, nextLayer, LookupError } = openalex;
   const { buildNetwork, hideUnclustered, shortCite, toCsv } = network;
   const PAGES_PER_LOAD = 3; // 100 papers a page
+  const OUTER_LAYER = 150; // most papers shown in each of layers 2 and 3
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => n.toLocaleString('en-GB');
 
-  const state = { seed: null, papers: [], added: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, least: 0, years: [], from: null, to: null, size: 0 };
+  const state = { seed: null, papers: [], added: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [], least: 0, years: [], from: null, to: null, size: 0 };
   let request = null, previewed = null, citingTimer = 0;
 
   const map = createMap($('map'), {
@@ -21,7 +22,7 @@
       if (!n) return;
       map.preview($('tip'), n, false);
       // A short pause, so sweeping across the map doesn't flash up every paper's citations.
-      // Everything on the map cites the central article, so it only shows itself.
+      // Everything in layer 1 cites the central article, so it only shows itself.
       if (!n.isSeed) citingTimer = setTimeout(() => map.preview($('tip'), n, true), 180);
     },
   });
@@ -49,7 +50,7 @@
   }
   function busy(on) {
     for (const f of document.querySelectorAll('form.lookup')) f.querySelector('button').disabled = on;
-    $('more').disabled = on; $('order').disabled = on;
+    $('more').disabled = on; $('order').disabled = on; $('depth').disabled = on;
   }
 
   /* Runs one lookup at a time; starting another cancels it. */
@@ -121,17 +122,20 @@
         if (state.seed !== seed || state.added.some((a) => a.paper.id === n.id)) return;
         state.added.push({ paper: n, papers: batch.papers, total: batch.total, nextPage: batch.nextPage });
       } catch (e) { map.sendBack(n.id); throw e; }
+      state.outer = []; // layer 1 has grown, so the outer layers need finding again
       refresh();
+      await deepen(signal);
     });
   }
   function removeCentre(id) {
     state.added = state.added.filter((a) => a.paper.id !== id);
+    state.outer = [];
     refresh();
-    status('');
+    if (state.depth > 1) run('Loading…', deepen); else status('');
   }
   /* Every article at the centre, with the papers citing it loaded so far. */
   const centres = () => [{ paper: state.seed, papers: state.papers, total: state.total }, ...state.added];
-  const allCiting = () => centres().flatMap((c) => c.papers);
+  const layerOne = () => centres().flatMap((c) => c.papers);
 
   const opened = new Map(); // articles already looked up, so going back to one is instant
   async function citersOf(paper, signal) {
@@ -146,13 +150,43 @@
     if (!batch.total) throw new LookupError(`OpenAlex lists no papers citing “${seed.title}” yet, so there’s nothing to map.`);
     const added = [];
     for (const paper of keep) added.push({ paper, ...(await citersOf(paper, signal)) });
-    Object.assign(state, { seed, added, papers: batch.papers, total: batch.total, nextPage: batch.nextPage });
+    Object.assign(state, { seed, added, papers: batch.papers, total: batch.total, nextPage: batch.nextPage, outer: [] });
     const hash = '#' + (seed.doi || seed.id);
     if (safeHash() !== hash.slice(1)) history.pushState(null, '', '#' + encodeURI(hash.slice(1)));
     document.title = `${shortCite(seed)}: citation map`;
     document.body.classList.remove('starting');
     $('q').value = seed.doi || seed.title;
     refresh();
+    await deepen(signal);
+  }
+
+  /* Fetches whichever outer layers the slider asks for and we don't have yet. */
+  async function deepen(signal) {
+    try {
+      while (state.outer.length < state.depth - 1) {
+        const near = new Set(centres().map((c) => c.paper.id));
+        const first = [...new Map(layerOne().filter((p) => !near.has(p.id)).map((p) => [p.id, p])).values()];
+        const layers = [centres().map((c) => c.paper), first, ...state.outer];
+        const last = layers.pop();
+        status(`Loading layer ${layers.length + 1}…`, 'busy');
+        state.outer.push(last.length ? await nextLayer(last, layers, { order: state.order, limit: OUTER_LAYER }, signal) : []);
+        refresh();
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') setDepth(state.outer.length + 1);
+      throw e;
+    }
+  }
+
+  const DEPTHS = ['', 'Papers citing your article', 'Plus papers citing those', 'Plus papers citing those in turn'];
+  function setDepth(d) {
+    state.depth = d;
+    $('depth').value = d; showDepth(d);
+  }
+  function showDepth(d) {
+    $('depth-value').textContent = d;
+    $('depth').setAttribute('aria-valuetext', `${d}. ${DEPTHS[d]}`);
+    $('depth-control').title = DEPTHS[d];
   }
 
   function loadMore() {
@@ -160,28 +194,35 @@
       const growing = [state, ...state.added].filter((c) => c.nextPage);
       const batches = await Promise.all(growing.map((c) => citingPapers((c.paper || c.seed).id, { order: state.order, from: c.nextPage, pages: PAGES_PER_LOAD }, signal)));
       growing.forEach((c, i) => { c.papers = c.papers.concat(batches[i].papers); c.nextPage = batches[i].nextPage; });
+      state.outer = []; // layer 1 has grown, so the outer layers need finding again
       refresh();
+      await deepen(signal);
     });
   }
 
   function refresh() {
-    state.net = buildNetwork(state.seed, allCiting(), state.added.map((a) => a.paper));
+    state.net = buildNetwork(state.seed, [layerOne(), ...state.outer.slice(0, state.depth - 1)], state.added.map((a) => a.paper));
     state.selected = null;
     setYears(); setSizes(); markHidden();
     const [from, to] = map.setData(state.net);
     $('year-from').textContent = from; $('year-to').textContent = to;
 
-    const shown = state.net.nodes.filter((n) => !n.isSeed).length;
+    const sizes = [1, 2, 3].map((l) => state.net.nodes.filter((n) => n.layer === l).length);
+    const shown = sizes[0], loaded = Math.min(state.depth, state.outer.length + 1);
     const linked = state.net.links.filter((l) => !l.spoke).length;
     $('seed').replaceChildren(...card(state.seed), ...addedList());
     const citers = (c) => `${fmt(c.papers.length)}${c.papers.length < c.total ? ` of ${fmt(c.total)}` : ''} citing ${shortCite(c.paper)}`;
     const first = state.added.length ? `${fmt(shown)} papers`
       : shown < state.total ? `Showing ${fmt(shown)} of ${fmt(state.total)} citing papers` : `${fmt(shown)} citing papers`;
-    const made = state.added.length ? ` That’s ${centres().map(citers).join(', and ')}${allCiting().length > shown ? ', with any overlap counted once' : ''}.` : '';
-    $('count').textContent = `${first}, with ${fmt(linked)} citations between them.${made}`;
+    const made = state.added.length ? ` That’s ${centres().map(citers).join(', and ')}${layerOne().length > shown ? ', with any overlap counted once' : ''}.` : '';
+    const which = state.order === 'newest' ? 'newest' : 'most cited';
+    const outer = sizes.slice(1, loaded).map((n, i) => (n ? `Layer ${i + 2} adds the ${fmt(n)} ${which} papers found citing layer ${i + 1}.` : `No papers found for layer ${i + 2}.`));
+    $('count').textContent = loaded === 1
+      ? `${first}, with ${fmt(linked)} citations between them.${made}`
+      : `${first} in layer 1.${made} ${outer.join(' ')} ${fmt(linked)} citations connect them all.`;
     $('more').hidden = !state.nextPage && !state.added.some((a) => a.nextPage);
 
-    $('filter').value = $('subject').value = '';
+    $('filter').value = $('subject').value = $('layer').value = '';
     fillFilters(); showLimits();
     showSelected(); renderList();
   }
@@ -237,12 +278,20 @@
     note.textContent = `${fmt(papers().length)} of the ${fmt(state.net.nodes.filter((p) => !p.isSeed).length)} loaded papers are ${[rules.slice(0, -1).join(', '), rules[rules.length - 1]].filter(Boolean).join(' and ')}. The rest are hidden${undated ? `, including ${fmt(undated)} with no date` : ''}.`;
   }
 
-  /* Lists the subjects now showing, keeping the current choice where it still applies. */
+  /* Lists the subjects and layers now showing, keeping the current choice where it still applies. */
   function fillFilters() {
-    const was = $('subject').value;
+    const fill = (id, all, options) => {
+      const was = $(id).value;
+      $(id).replaceChildren(el('option', all, { value: '' }), ...options.map(([value, text]) => el('option', text, { value })));
+      $(id).value = options.some(([value]) => String(value) === was) ? was : '';
+    };
     const subjects = d3.rollups(papers(), (v) => v.length, (p) => p.subject).sort((a, b) => b[1] - a[1]);
-    $('subject').replaceChildren(el('option', 'All subjects', { value: '' }), ...subjects.map(([s, n]) => el('option', `${s} (${fmt(n)})`, { value: s })));
-    $('subject').value = subjects.some(([s]) => s === was) ? was : '';
+    fill('subject', 'All subjects', subjects.map(([s, n]) => [s, `${s} (${fmt(n)})`]));
+    const loaded = Math.min(state.depth, state.outer.length + 1);
+    $('layer-filter').hidden = loaded === 1;
+    $('layer-key').hidden = loaded === 1;
+    $('layer-3-mark').hidden = $('layer-3-name').hidden = loaded < 3;
+    fill('layer', 'All layers', d3.range(1, loaded + 1).map((l) => [l, `Layer ${l} (${fmt(papers().filter((p) => p.layer === l).length)})`]));
   }
 
   const papers = () => state.net.nodes.filter((n) => !n.isSeed && !n.hidden);
@@ -306,16 +355,16 @@
     beside.disabled = !n.citations;
     beside.onclick = () => (n.isSeed ? removeCentre(n.id) : addCentre(n));
     const actions = el('p', null, { className: 'actions' }); actions.append(go, beside, close);
-    box.replaceChildren(...card(n), el('p', `Cited ${fmt(n.citations)} times. ${onThisMap(n)}`), actions);
+    box.replaceChildren(...card(n), el('p', `${state.net.nodes.some((m) => m.layer > 1) && !n.isSeed ? `In layer ${n.layer}. ` : ''}Cited ${fmt(n.citations)} times. ${onThisMap(n)}`), actions);
     $('panel').scrollTop = 0;
   }
 
   function renderList() {
-    const text = $('filter').value.trim().toLowerCase(), subject = $('subject').value, sort = $('sort').value;
+    const text = $('filter').value.trim().toLowerCase(), subject = $('subject').value, layer = +$('layer').value, sort = $('sort').value;
     const by = { cited: (a, b) => b.citations - a.citations, linked: (a, b) => b.links - a.links || b.citations - a.citations, newest: (a, b) => (b.year || 0) - (a.year || 0) || b.citations - a.citations }[sort];
-    const found = papers().filter((p) => (!subject || p.subject === subject)
+    const found = papers().filter((p) => (!subject || p.subject === subject) && (!layer || p.layer === layer)
       && (!text || [p.title, p.venue, ...p.authors].join(' ').toLowerCase().includes(text))).sort(by);
-    const filtering = !!(text || subject);
+    const filtering = !!(text || subject || layer);
     map.highlight(filtering ? new Set(found.map((p) => p.id)) : null);
     state.visible = found;
     $('matches').textContent = filtering ? `${fmt(found.length)} ${found.length === 1 ? 'match' : 'matches'}, highlighted on the map` : '';
@@ -352,6 +401,13 @@
   $('reset').onclick = () => map.reset();
   $('zoom-in').onclick = () => map.zoomBy(1.4);
   $('zoom-out').onclick = () => map.zoomBy(1 / 1.4);
+  $('depth').oninput = () => showDepth(+$('depth').value);
+  $('depth').onchange = () => {
+    setDepth(+$('depth').value);
+    refresh();
+    if (state.outer.length < state.depth - 1) run('Loading…', deepen);
+  };
+  showDepth(1); $('depth').value = 1;
   $('more').onclick = loadMore;
   $('order').onchange = () => { state.order = $('order').value; run('Loading citing papers…', (s) => open(state.seed, s, state.added.map((a) => a.paper))); };
   /* Even steps of the slider cover small numbers finely and large ones coarsely. */
@@ -394,7 +450,7 @@
   }
   window.addEventListener('pointerup', () => { met = null; });
   showLimits();
-  $('filter').oninput = $('subject').onchange = $('sort').onchange = renderList;
+  $('filter').oninput = $('subject').onchange = $('layer').onchange = $('sort').onchange = renderList;
   $('csv').onclick = () => {
     const url = URL.createObjectURL(new Blob([toCsv(state.visible)], { type: 'text/csv' }));
     el('a', null, { href: url, download: `citing-${shortCite(state.seed).replace(/[^\w]+/g, '-')}.csv` }).click();

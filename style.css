@@ -10,6 +10,7 @@
   --edge: #9fb2c0; --edge-strong: #6f8798; --action: #1b4f78; --on-action: #fff; --wash: #dfe9f0;
   --seed: #c42a5c; --error: #a51d3d;
   --year-old: #8fb9d6; --year-mid: #3d7fae; --year-new: #0e3557;
+  --layer-2: #b86a00; --layer-3: #7a3fb0;
   --page: #fff; --page-ink: #15212b; --page-soft: #52636f; --page-line: #d3dbe1; --page-edge: #b3c0ca;
 }
 @media (prefers-color-scheme: dark) {
@@ -17,6 +18,7 @@
     --stage: #14202b; --paper: #1b2a37; --ink: #e8eff4; --ink-soft: #a5b7c5; --rule: #34485a;
     --edge: #4d6375; --edge-strong: #6b8397; --action: #a9d2ee; --on-action: #10202d; --wash: #283c4d;
     --seed: #f0648f; --error: #ff9bb0;
+    --layer-2: #c97f12; --layer-3: #9a63d1;
     --page: #e9eef2; --page-line: #c6d0d8; --page-edge: #8c9ba7;
   }
 }
@@ -87,10 +89,10 @@ header > button { margin-left: auto; }
 .layout span { display: block; padding: 6px 12px; border-radius: 3px; cursor: pointer; }
 .layout input:checked + span { background: var(--action); color: var(--on-action); font-weight: 600; }
 .layout input:focus-visible + span { outline: 3px solid var(--seed); outline-offset: 2px; }
-.least, .years, .group { height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 10px; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
+.depth, .least, .years, .group { height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 10px; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
 .group { gap: 7px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .group input { width: 16px; height: 16px; margin: 0; accent-color: var(--action); }
-.least label { font-weight: 600; white-space: nowrap; }
+.depth label, .least label { font-weight: 600; white-space: nowrap; }
 .least input { width: 90px; margin: 0; accent-color: var(--action); cursor: pointer; }
 .size output { min-width: 34px !important; }
 .least output { min-width: 50px; font-variant-numeric: tabular-nums; text-align: right; }
@@ -109,6 +111,10 @@ header > button { margin-left: auto; }
 .pair input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--action); cursor: pointer; pointer-events: auto; }
 .pair input:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--seed); outline-offset: 2px; }
 .pair input:focus-visible::-moz-range-thumb { outline: 3px solid var(--seed); outline-offset: 2px; }
+.track { display: block; width: 92px; }
+.track input { display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--action); cursor: pointer; }
+.stops { display: flex; justify-content: space-between; padding: 0 5px; font-size: 11px; line-height: 12px; }
+.stops i { font-style: normal; }
 .zoom { position: absolute; top: 14px; right: 16px; display: flex; gap: 4px; }
 .zoom #reset { position: absolute; top: 42px; right: 0; white-space: nowrap; }
 .zoom button { background: var(--paper); min-width: 36px; }
@@ -116,6 +122,8 @@ header > button { margin-left: auto; }
 .legend .key { display: flex; align-items: center; gap: 7px; background: var(--stage); padding: 0 4px; }
 .legend b { font-weight: 500; }
 .dot { width: 11px; height: 15px; background: var(--seed); }
+.mark { width: 10px; height: 10px; border-radius: 50%; background: var(--layer-2); }
+.mark.three { background: var(--layer-3); margin-left: 8px; }
 .ramp { width: 84px; height: 9px; outline: 1px solid var(--edge); background: linear-gradient(90deg in lab, var(--year-old), var(--year-mid), var(--year-new)); }
 #tip { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 

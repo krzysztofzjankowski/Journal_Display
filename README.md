@@ -18,9 +18,19 @@ Each paper is drawn as a small front page: journal, year, title, authors, the fi
 
   Drag a paper into the **Central Article** circle to put it at the centre too. The papers citing it are loaded and added to the map, with links to it in pink. Drag it back out, or choose **Remove** beside the map, to undo that. You can also use **Add to the centre** in a paper's details. Added articles last until you reload or open another article.
 
-  Drag a tile to move it: others make room, and papers linked to it lean the same way. Your layout is kept until you close the tab, including when you switch to the linear view or reload. **Reset tiles** undoes it. On a touchscreen, tap a tile before dragging it.
+  Drag a tile to move it: others make room, and papers linked to it lean the same way. Your layout is kept until you close the tab, including when you switch to the linear view, change layers or reload. **Reset tiles** undoes it. On a touchscreen, tap a tile before dragging it.
 - **Linear:** papers are grouped by publication year, with the most cited nearest the middle.
 - The band across the top shows the year: darker is newer. Larger pages are cited more.
+
+## Layers
+
+The **Layers** slider sets how many citation steps out from your article the map goes.
+
+1. Papers citing your article.
+2. Adds papers citing those.
+3. Adds papers citing layer 2.
+
+Papers from layers 2 and 3 have a coloured dot on the corner. Each paper belongs to the nearest layer it can, judged by the papers loaded. Citations multiply quickly, so layers 2 and 3 each show up to 150 papers: the most cited, or the newest if you choose. They are found from the papers already on the map, not from every paper that exists.
 
 ## Showing only well-cited papers
 
