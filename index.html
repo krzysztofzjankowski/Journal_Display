@@ -6,21 +6,24 @@
 <title>Citation map</title>
 <meta name="description" content="Enter a journal article and see a network map of the papers that cite it.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 16 5 6M16 16l11-8M16 16l5 12' stroke='%23537' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23c42a5c'/%3E%3Ccircle cx='5' cy='6' r='3' fill='%23357'/%3E%3Ccircle cx='27' cy='8' r='4' fill='%23357'/%3E%3Ccircle cx='21' cy='28' r='3' fill='%23357'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=38">
+<link rel="stylesheet" href="style.css?v=39">
 </head>
 <body class="starting">
 
 <main id="start">
-  <h1>See who cites an article, and how they connect</h1>
-  <p class="lede">Enter a journal article. You’ll get a map of the papers that cite it, with lines showing where those papers also cite each other.</p>
-  <form class="lookup">
-    <label for="start-q">DOI, link or title</label>
-    <div class="row"><input id="start-q" name="q" autocomplete="off" spellcheck="false" autofocus><button class="primary">Map citations</button></div>
-  </form>
-  <p id="start-status" class="status" role="status"></p>
-  <div id="choices"></div>
-  <p class="examples">Try <button type="button" data-example="10.1111/j.0309-1317.2004.00549.x">Motility: mobility as capital</button> or <button type="button" data-example="10.1068/a37268">The New Mobilities Paradigm</button></p>
-  <p class="source">Citation data comes from <a href="https://openalex.org" target="_blank" rel="noopener">OpenAlex</a>, so counts will differ from Google Scholar’s. <button type="button" class="open-settings">Settings</button></p>
+  <div class="ask">
+    <h1>See who cites an article, and how they connect</h1>
+    <p class="lede">Enter a journal article. You’ll get a map of the papers that cite it, with lines showing where those papers also cite each other.</p>
+    <form class="lookup">
+      <label for="start-q">DOI, link or title</label>
+      <div class="row"><input id="start-q" name="q" autocomplete="off" spellcheck="false" autofocus><button class="primary">Map citations</button></div>
+    </form>
+    <p id="start-status" class="status" role="status"></p>
+    <div id="choices"></div>
+    <p class="examples">Try <button type="button" data-example="10.1111/j.0309-1317.2004.00549.x">Motility: mobility as capital</button> or <button type="button" data-example="10.1068/a37268">The New Mobilities Paradigm</button></p>
+    <p class="source">Citation data comes from <a href="https://openalex.org" target="_blank" rel="noopener">OpenAlex</a>, so counts will differ from Google Scholar’s. <button type="button" class="open-settings">Settings</button></p>
+  </div>
+  <div class="example"><img src="images/example-map.webp" width="1342" height="1208" alt="An example map: Burawoy 1998 in the middle, with the papers citing it in rings by year and arrows between those that cite each other."></div>
 </main>
 
 <div id="app">
@@ -129,17 +132,17 @@
   </form>
 </dialog>
 
-<script src="vendor/d3.min.js?v=38"></script>
-<script src="js/identify.js?v=38"></script>
-<script src="js/openalex.js?v=38"></script>
-<script src="js/network.js?v=38"></script>
-<script src="js/stats.js?v=38"></script>
-<script src="js/rings.js?v=38"></script>
-<script src="js/journals.js?v=38"></script>
-<script src="js/boxes.js?v=38"></script>
-<script src="js/groups.js?v=38"></script>
-<script src="js/tile.js?v=38"></script>
-<script src="js/map.js?v=38"></script>
-<script src="js/app.js?v=38"></script>
+<script src="vendor/d3.min.js?v=39"></script>
+<script src="js/identify.js?v=39"></script>
+<script src="js/openalex.js?v=39"></script>
+<script src="js/network.js?v=39"></script>
+<script src="js/stats.js?v=39"></script>
+<script src="js/rings.js?v=39"></script>
+<script src="js/journals.js?v=39"></script>
+<script src="js/boxes.js?v=39"></script>
+<script src="js/groups.js?v=39"></script>
+<script src="js/tile.js?v=39"></script>
+<script src="js/map.js?v=39"></script>
+<script src="js/app.js?v=39"></script>
 </body>
 </html>
