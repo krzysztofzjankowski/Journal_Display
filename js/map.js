@@ -47,7 +47,7 @@
     const ctx = canvas.getContext('2d');
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
     let nodes = [], links = [], seen = [], seenLinks = [], seed = null, byId = new Map();
-    let layout = 'network', grouped = false, clustered = false, selected = null, hovered = null, matches = null;
+    let layout = 'network', grouped = false, clustered = false, clusterSize = 1, selected = null, hovered = null, matches = null;
     let transform = d3.zoomIdentity, width = 0, height = 0, theme = {}, touched = false;
     let years = [2000, 2020], columns = [], colour = null, labelOrder = [], queued = false;
     let dragged = null, gliding = false, views = {};
@@ -175,7 +175,7 @@
         if (n.x == null) n.x = n.y = 0;
         n.goal = n.home = [n.x, n.y];
       }
-      const papersNow = [...clusterIds].join(' '), sameClusters = rec.clusters && rec.clustersFor === papersNow;
+      const papersNow = [clusterSize, ...clusterIds].join(' '), sameClusters = rec.clusters && rec.clustersFor === papersNow;
       const sameRings = grouped || (clustered ? sameClusters : null) || (!clustered && rec.centre && rec.rings.length === ringYears.size && rec.rings.every((r) => ringYears.has(r.year)));
       if (rec.arranged && sameRings && sameCentres && placed.every((n) => rec.places.has(n.id))) {
         // Everything has a place in the layout someone made: go back to it.
@@ -191,7 +191,7 @@
       if (grouped) ({ places, blocks: rec.blocks } = journalLayout(nodes, { width: Math.max(300, width - 48), height: Math.max(260, height - topSpace() - 100) }));
       else if (clustered) {
         const tall = Math.max(260, height - topSpace() - 100);
-        ({ places, clusters: rec.clusters, centre: rec.centre } = clusterLayout(placed, { aspect: Math.max(0.6, Math.min(1.9, (width || 1) / tall)) }));
+        ({ places, clusters: rec.clusters, centre: rec.centre } = clusterLayout(placed, { least: clusterSize, aspect: Math.max(0.6, Math.min(1.9, (width || 1) / tall)) }));
         rec.clustersFor = papersNow;
       } else {
         const anglesOf = (spots) => new Map([...spots].filter(([id]) => id !== seed.id).map(([id, [x, y]]) => [id, Math.atan2(y * wide, x / wide)]));
@@ -402,7 +402,7 @@
         }
       }
       if (!settled) return draw();
-      if (mode() === 'clusters' && (seen.length !== clusterIds.size || nodes.some((n) => !n.hidden && !inLayout(n)))) {
+      if (mode() === 'clusters' && (seen.length !== clusterIds.size || !rec.clustersFor.startsWith(clusterSize + ' ') || nodes.some((n) => !n.hidden && !inLayout(n)))) {
         if (gliding) finish(); else remember();
         touched = false;
         applyForces();
@@ -863,6 +863,7 @@
       setData, fit: () => { touched = false; fit(true); },
       setLayout(l) { if (l !== layout) switchTo(() => { layout = l; }); },
       setClustered(on) { if (on === clustered) return; if (layout === 'network' && !grouped) switchTo(() => { clustered = on; }); else clustered = on; },
+      setClusterSize(n) { clusterSize = n; },
       setGrouped(on) { if (on !== grouped) switchTo(() => { grouped = on; }); },
       reset() {
         try { sessionStorage.removeItem(storeKey(recordKey())); } catch { /* storage blocked */ }

@@ -44,7 +44,9 @@ The **Years** slider has two dots: the left one sets the earliest year shown and
 
 Press **Only Show Clusters** to keep just the articles that another article on the map cites, and the articles citing them. Citing a central article doesn't count, since every paper on the map does. It looks only at papers the sliders leave showing, so narrowing the years can break up a cluster. Press it again to bring everything back.
 
-In the network view it also swaps the year rings for clusters. Each has a coloured boundary around an article and the ones citing it, and is named after the article cited. An article citing two or more clusters sits between them, inside every boundary it belongs to. The most cited articles on the map become clusters first, and more are added until every article is in at least one, so an article whose citers are all covered already may not get a cluster of its own. The colours only tell neighbouring clusters apart.
+The **Cluster Size** slider sets how many articles on the map must cite an article for its cluster to show. At 3, you see articles cited by at least three others here, and the ones citing them. It works with or without the button, and its top end is the most citations any article has on the map.
+
+In the network view, the button also swaps the year rings for clusters. Each has a coloured boundary around an article and the ones citing it, and is named after the article cited. An article citing two or more clusters sits between them, inside every boundary it belongs to. The most cited articles on the map become clusters first, and more are added until every article is in at least one, so an article whose citers are all covered already may not get a cluster of its own. The colours only tell neighbouring clusters apart.
 
 ## How much it loads
 

@@ -11,12 +11,12 @@
   /* Picks clusters starting with the paper most cited on this map, until few papers are left.
      Those join the cluster of a paper they cite or are cited by, so there aren't dozens of pairs.
      Returns [{ hub, ids, via }]: `ids` has the hub first, and `via` says which paper each of the
-     late joiners is linked to. */
-  function findClusters(papers) {
+     late joiners is linked to. Only papers with at least `least` citing them can be a hub. */
+  function findClusters(papers, least = 1) {
     const here = new Map(papers.map((n) => [n.id, n]));
     const citers = new Map(papers.map((n) => [n.id, [...n.citedBy].filter((id) => here.has(id))]));
     const left = new Set(papers.filter((n) => citers.get(n.id).length || [...n.neighbours].some((id) => here.has(id))).map((n) => n.id));
-    const order = papers.filter((n) => citers.get(n.id).length)
+    const order = papers.filter((n) => citers.get(n.id).length >= least)
       .sort((a, b) => citers.get(b.id).length - citers.get(a.id).length || b.citations - a.citations || a.id.localeCompare(b.id));
     const clusters = [], used = new Set();
     while (left.size) {
@@ -88,10 +88,10 @@
     return { put, nearest };
   }
 
-  function clusterLayout(nodes, { aspect = 1.4 } = {}) {
+  function clusterLayout(nodes, { aspect = 1.4, least = 1 } = {}) {
     const seeds = nodes.filter((n) => n.isSeed), papers = nodes.filter((n) => !n.isSeed);
     const byId = new Map(papers.map((n) => [n.id, n]));
-    const { clusters, holds } = findClusters(papers);
+    const { clusters, holds } = findClusters(papers, least);
     const places = new Map(), reach = Math.max(...nodes.map((n) => Math.max(n.w, n.h))) + GAP;
 
     // The articles at the centre, in rows inside their circle.

@@ -27,13 +27,14 @@
     return { nodes, links, byId };
   }
 
-  /* Of the papers still showing, hides those with no citation to or from another one. Links to
-     the articles at the centre don't count, as every paper has one. */
-  function hideUnclustered({ nodes, links, byId }) {
+  /* Of the papers still showing, keeps those cited by at least `least` others, and the ones citing
+     them. Citing an article at the centre doesn't count, as every paper does that. */
+  function hideUnclustered({ nodes, byId }, least = 1) {
     const kept = new Set();
-    for (const l of links) {
-      if (l.spoke || byId.get(l.source).hidden || byId.get(l.target).hidden) continue;
-      kept.add(l.source); kept.add(l.target);
+    for (const n of nodes) {
+      if (n.isSeed || n.hidden) continue;
+      const citers = [...n.citedBy].filter((id) => !byId.get(id).isSeed && !byId.get(id).hidden);
+      if (citers.length >= least) { kept.add(n.id); for (const id of citers) kept.add(id); }
     }
     for (const n of nodes) if (!n.isSeed && !kept.has(n.id)) n.hidden = true;
   }

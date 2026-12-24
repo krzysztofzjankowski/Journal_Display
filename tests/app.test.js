@@ -135,6 +135,9 @@ test('only shows clusters', () => {
   for (const n of net.nodes) n.hidden = n.id === 'B'; // hidden by a slider, which leaves A and C on their own
   hideUnclustered(net);
   assert.deepEqual(showing(), ['S']);
+  const big = buildNetwork(p('S', []), [[p('A', ['S']), p('B', ['S', 'A']), p('C', ['S', 'A']), p('D', ['S', 'C'])]]);
+  hideUnclustered(big, 2); // A has two citing it, C only one
+  assert.deepEqual(big.nodes.filter((n) => !n.hidden).map((n) => n.id), ['S', 'A', 'B', 'C']);
 });
 
 test('clusters hold a paper and those citing it, with shared papers between', () => {

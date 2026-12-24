@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => n.toLocaleString('en-GB');
 
-  const state = { seed: null, papers: [], added: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [], least: 0, years: [], from: null, to: null, clusters: false };
+  const state = { seed: null, papers: [], added: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [], least: 0, years: [], from: null, to: null, clusters: false, size: 0 };
   let request = null, previewed = null, citingTimer = 0;
 
   const map = createMap($('map'), {
@@ -203,7 +203,7 @@
   function refresh() {
     state.net = buildNetwork(state.seed, [layerOne(), ...state.outer.slice(0, state.depth - 1)], state.added.map((a) => a.paper));
     state.selected = null;
-    setYears(); markHidden();
+    setYears(); setSizes(); markHidden();
     const [from, to] = map.setData(state.net);
     $('year-from').textContent = from; $('year-to').textContent = to;
 
@@ -239,11 +239,25 @@
     $('years').hidden = years.length < 2;
   }
 
+  /* Sets the cluster slider's stops, up to the most times any paper is cited on this map. */
+  const SIZES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200];
+  function setSizes() {
+    const most = d3.max(state.net.nodes, (n) => (n.isSeed ? 0 : [...n.citedBy].filter((id) => !state.net.byId.get(id).isSeed).length)) || 0;
+    state.sizes = SIZES.filter((n) => n <= most);
+    const at = Math.max(0, d3.bisectRight(state.sizes, state.size) - 1);
+    state.size = state.sizes[at]; map.setClusterSize(Math.max(1, state.size));
+    $('size').max = Math.max(1, state.sizes.length - 1); $('size').value = at;
+    $('size-control').hidden = most < 1;
+  }
+
   /* Updates the text beside the sliders, and the note saying what they hide. */
   function showLimits() {
     const n = state.least;
     $('least-value').textContent = !n ? 'All' : n >= 1000 ? '1,000+' : fmt(n);
     $('least').setAttribute('aria-valuetext', n ? `Cited by at least ${fmt(n)}` : 'All papers');
+
+    $('size-value').textContent = state.size ? `${state.size}+` : 'All';
+    $('size').setAttribute('aria-valuetext', state.size ? `Clusters with at least ${state.size} citing papers` : 'All papers');
 
     const last = state.years.length - 1, low = +$('year-low').value, high = +$('year-high').value;
     const from = state.years[low], to = state.years[high];
@@ -254,14 +268,15 @@
     }
 
     const limited = state.from != null || state.to != null, note = $('limits-note');
-    note.hidden = !state.net || (!n && !limited && !state.clusters);
+    note.hidden = !state.net || (!n && !limited && !state.clusters && !state.size);
     if (note.hidden) return;
     const rules = [];
     if (limited) rules.push(from === to ? `from ${from}` : `from ${from} to ${to}`);
     if (n) rules.push(`cited by at least ${fmt(n)} ${n === 1 ? 'other' : 'others'}`);
-    if (state.clusters) rules.push('in a cluster');
+    if (state.size > 1) rules.push(`in a cluster with at least ${fmt(state.size)} citing papers`);
+    else if (state.clusters || state.size) rules.push('in a cluster');
     const undated = limited ? state.net.nodes.filter((p) => !p.isSeed && !p.year).length : 0;
-    note.textContent = `${fmt(papers().length)} of the ${fmt(state.net.nodes.filter((p) => !p.isSeed).length)} loaded papers are ${rules.length > 2 ? `${rules[0]}, ${rules[1]} and ${rules[2]}` : rules.join(' and ')}. The rest are hidden${undated ? `, including ${fmt(undated)} with no date` : ''}.`;
+    note.textContent = `${fmt(papers().length)} of the ${fmt(state.net.nodes.filter((p) => !p.isSeed).length)} loaded papers are ${[rules.slice(0, -1).join(', '), rules[rules.length - 1]].filter(Boolean).join(' and ')}. The rest are hidden${undated ? `, including ${fmt(undated)} with no date` : ''}.`;
   }
 
   /* Lists the subjects and layers now showing, keeping the current choice where it still applies. */
@@ -288,7 +303,7 @@
     const { from, to, least } = state;
     const outside = (n) => (from != null && !(n.year >= from)) || (to != null && !(n.year && n.year <= to));
     for (const n of state.net.nodes) n.hidden = !n.isSeed && (n.citations < least || outside(n));
-    if (state.clusters) hideUnclustered(state.net);
+    if (state.clusters || state.size) hideUnclustered(state.net, Math.max(1, state.size));
   }
 
   function card(p) {
@@ -398,7 +413,7 @@
   $('order').onchange = () => { state.order = $('order').value; run('Loading citing papers…', (s) => open(state.seed, s, state.added.map((a) => a.paper))); };
   /* Even steps of the slider cover small numbers finely and large ones coarsely. */
   const STEPS = [0, 1, 2, 3, 4, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500, 600, 750, 1000];
-  $('least').max = STEPS.length - 1; $('least').value = 0;
+  $('least').max = STEPS.length - 1; $('least').value = 0; $('size').value = 0;
   /* The sliders hide papers as they move; the lists are rebuilt once they stop. */
   let sliderFrame = 0;
   const hidePapers = (settled) => {
@@ -417,6 +432,7 @@
     $(id).onchange = () => { if (state.net) { cancelAnimationFrame(sliderFrame); hidePapers(true); } };
   };
   slider('least', () => { state.least = STEPS[+$('least').value]; });
+  slider('size', () => { state.size = state.sizes[+$('size').value] || 0; map.setClusterSize(Math.max(1, state.size)); });
   $('clusters').onclick = () => {
     state.clusters = !state.clusters;
     $('clusters').setAttribute('aria-pressed', String(state.clusters));
