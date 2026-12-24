@@ -12,8 +12,8 @@ Each paper is drawn as a small front page: journal, year, title, authors, the fi
 
 - **Network:** your article is in the centre, with the papers around it in rings by year. The newest year is the ring nearest the middle, and older years are further out. Within a ring, papers sit as close as possible to the ones they are linked to.
 
-  Drag a tile to move it: others make room, and papers linked to it lean the same way. Your layout is kept until you close the tab, including when you switch to the timeline, change layers or reload. **Reset tiles** undoes it. On a touchscreen, tap a tile before dragging it.
-- **Timeline:** papers are grouped by publication year, with the most cited nearest the middle.
+  Drag a tile to move it: others make room, and papers linked to it lean the same way. Your layout is kept until you close the tab, including when you switch to the linear view, change layers or reload. **Reset tiles** undoes it. On a touchscreen, tap a tile before dragging it.
+- **Linear:** papers are grouped by publication year, with the most cited nearest the middle.
 - The band across the top shows the year: darker is newer. Larger pages are cited more.
 
 ## Layers
@@ -28,7 +28,7 @@ Papers from layers 2 and 3 have a coloured dot on the corner. Each paper belongs
 
 ## Showing only well-cited papers
 
-The **Cited at least** slider hides papers cited fewer times than you choose, from 1 up to 1,000 or more. All the way left shows everything. Your article always stays. It uses each paper's total citations in OpenAlex, and applies to the map, the list and the CSV. In the network view, tiles keep their places when others are hidden; the timeline closes up.
+The **Cited at least** slider hides papers cited fewer times than you choose, from 1 up to 1,000 or more. All the way left shows everything. Your article always stays. It uses each paper's total citations in OpenAlex, and applies to the map, the list and the CSV. In the network view, tiles keep their places when others are hidden; the linear view closes up.
 
 ## How much it loads
 
