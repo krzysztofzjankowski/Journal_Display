@@ -45,7 +45,7 @@ The **Years** slider has two dots: the left one sets the earliest year shown and
 
 ## Cluster size
 
-The **Cluster Size** slider goes by citations between the papers on the map. At 3, you see only papers cited by at least three others here, and the papers citing them. All the way left shows everything, and the top end is the most citations any paper has on the map. Citing a central article doesn't count, since every paper does that. It looks only at papers the other sliders leave showing, so narrowing the years can shrink a cluster.
+The **Cited by [Minimum] Papers Here** slider goes by citations between the papers on the map. At 3, you see only papers cited by at least three others here, and the papers citing them. All the way left shows everything, and the top end is the most citations any paper has on the map. Citing a central article doesn't count, since every paper does that. It looks only at papers the other sliders leave showing, so narrowing the years can shrink a cluster.
 
 ## How much it loads
 
