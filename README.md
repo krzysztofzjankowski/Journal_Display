@@ -16,6 +16,8 @@ Each paper is drawn as a small front page: journal, year, title, authors, the fi
 
   Tick **Group by journal** to put papers in blocks by journal instead of rings by year, with the journal's name above. The blocks with most papers sit nearest the middle, newest papers first. Journals with only one paper on the map share a block at the bottom.
 
+  Press **Split**, beside **Largest connected group** in the right-hand column, to set each connected group apart in a block of its own, biggest first, with linked papers close together. Papers linked to no others share one more block. Lines to the central article are left out, as they would join everything up again, but show when you point at it. Groups are worked out again when you move a slider. Press it again to go back.
+
   Drag a paper into the **Central Article** circle to put it at the centre too. The papers citing it are loaded and added to the map, with links to it in pink. Drag it back out, or choose **Remove** beside the map, to undo that. You can also use **Add to the centre** in a paper's details. Added articles last until you reload or open another article.
 
   Drag a tile to move it: others make room, and papers linked to it lean the same way. Your layout is kept until you close the tab, including when you switch to the linear view, change layers or reload. **Reset tiles** undoes it. On a touchscreen, tap a tile before dragging it.

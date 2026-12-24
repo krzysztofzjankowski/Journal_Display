@@ -221,3 +221,29 @@ test('the key development paper needs a sparse network and 1,000 citing papers',
   assert.equal(keyDevelopment({ density: 0.0011, top }, 5000), null);
   assert.equal(keyDevelopment({ density: 0, top: [] }, 5000), null);
 });
+
+test('splitting gives each connected group a block of its own', () => {
+  const { groupLayout } = require('../js/groups.js');
+  const { connectedGroups } = require('../js/stats.js');
+  const p = (id, references) => ({ id, references, year: 2010, citations: 0, authors: [], title: id });
+  const papers = [p('X', ['S']), p('Y', ['S', 'X']), p('Z', ['S'])];
+  for (let i = 0; i < 40; i++) papers.push(p('A' + i, i ? ['S', 'A' + Math.floor(i / 3)] : ['S']));
+  const net = buildNetwork(p('S', []), [papers]);
+  for (const n of net.nodes) { n.w = n.isSeed ? 130 : 42 + n.citedBy.size * 6; n.h = n.w * 1.4; }
+  const sets = connectedGroups(net);
+  assert.deepEqual(sets.map((g) => g.length), [40, 2]);
+  const { places, blocks } = groupLayout(net.nodes, sets);
+  assert.deepEqual(blocks.map((b) => b.ids.length).sort((a, b) => a - b), [1, 2, 40]);
+  assert.equal(places.size, net.nodes.length);
+  for (const b of blocks) for (const n of net.nodes) {
+    const [x, y] = places.get(n.id), inside = x - n.w / 2 >= b.x && x + n.w / 2 <= b.x + b.w && y - n.h / 2 >= b.y && y + n.h / 2 <= b.y + b.h;
+    assert.equal(inside, b.ids.includes(n.id), n.id + ' and ' + b.name);
+  }
+  const all = net.nodes;
+  for (const a of all) for (const b of all) if (a.id < b.id) {
+    const [ax, ay] = places.get(a.id), [bx, by] = places.get(b.id);
+    assert.ok(Math.abs(ax - bx) >= (a.w + b.w) / 2 || Math.abs(ay - by) >= (a.h + b.h) / 2, a.id + ' overlaps ' + b.id);
+  }
+  net.byId.get('A0').hidden = true; // breaks the big group into pieces
+  assert.ok(connectedGroups(net).length > 2);
+});

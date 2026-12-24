@@ -309,10 +309,12 @@
 
   const percent = (n, of) => (of ? `${((n / of) * 100).toLocaleString('en-GB', { maximumFractionDigits: 1 })}%` : '–');
   function rows(id, list) {
-    $(id).replaceChildren(...list.filter(Boolean).map(([name, value, note]) => {
+    $(id).replaceChildren(...list.filter(Boolean).map(([name, value, note, button]) => {
       const row = el('div'), term = el('dt', name);
       if (note) term.append(el('small', note));
-      row.append(term, el('dd', value));
+      const cell = el('dd', value);
+      if (button) cell.append(button);
+      row.append(term, cell);
       return row;
     }));
   }
@@ -365,6 +367,31 @@
     $('key-paper').onclick = () => select(paper);
   }
 
+  /* Sets the connected groups apart on the map, each in a block of its own. Pressing again puts them back. */
+  let split = false;
+  const inNetwork = () => !$('group-control').hidden;
+  const splitShown = () => split && inNetwork();
+  const splitButton = el('button', 'Split', { type: 'button', id: 'split', title: 'Set each connected group apart on the map' });
+  splitButton.setAttribute('aria-pressed', 'false');
+  splitButton.onclick = () => {
+    arrange(splitShown() ? false : 'groups');
+    if (inNetwork()) return;
+    document.querySelector('[name=layout][value=network]').click();
+  };
+  /* Papers go in rings by year (false), or in blocks: 'journals' or 'groups'. */
+  function arrange(by) {
+    split = by === 'groups';
+    $('group').checked = by === 'journals';
+    showArrangement();
+    map.setGrouped(by);
+  }
+  function showArrangement() {
+    $('spread').hidden = !inNetwork() || split || $('group').checked; // only for the rings
+    splitButton.setAttribute('aria-pressed', String(splitShown()));
+    splitButton.title = splitShown() ? 'Put the groups back together' : 'Set each connected group apart on the map';
+    if (splitShown() && $('stage').getBoundingClientRect().bottom < 120) $('stage').scrollIntoView(); // on a phone the map is above
+  }
+
   /* The right-hand column: figures for whatever the map is showing now. */
   function showStats() {
     const s = networkStats(state.net, Math.max(1, state.size));
@@ -393,9 +420,10 @@
       ['Average cluster', decimal(s.clusterAverage, 1), 'Citing papers'],
       ['Papers bridging clusters', share(s.bridging, s.papers), 'Cite the main paper of two or more clusters'],
       ['Connected groups', fmt(s.groups), 'Sets of papers joined by any chain of citations'],
-      ['Largest connected group', share(s.largestGroup, s.papers)],
+      ['Largest connected group', share(s.largestGroup, s.papers), null, splitButton],
       ['Clustering coefficient', decimal(s.clustering, 2), 'From 0 to 1: how often two papers linked to the same paper are linked to each other'],
     ]);
+    splitButton.disabled = !s.groups && !splitShown();
     $('stats-top-section').hidden = !s.top.length;
     $('stats-top').replaceChildren(...s.top.map(({ paper, citers }) => {
       const item = el('li'), b = el('button', null, { type: 'button', title: paper.title });
@@ -495,12 +523,11 @@
   for (const b of document.querySelectorAll('[data-example]')) b.onclick = () => { $('start-q').value = b.dataset.example; lookUp(b.dataset.example); };
   for (const r of document.querySelectorAll('[name=layout]')) r.onchange = () => {
     $('group-control').hidden = r.value !== 'network'; // grouping only applies to the network
-    showSpread();
+    showArrangement();
     map.setLayout(r.value);
   };
-  const showSpread = () => { $('spread').hidden = $('group-control').hidden || $('group').checked; }; // only for the rings
   $('group').checked = false;
-  $('group').onchange = () => { showSpread(); map.setGrouped($('group').checked); };
+  $('group').onchange = () => arrange($('group').checked && 'journals');
   $('fit').onclick = () => map.fit();
   $('reset').onclick = () => map.reset();
   $('spread').onclick = () => map.spread();

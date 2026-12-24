@@ -92,6 +92,6 @@
     return places;
   }
 
-  root.boxes = { boxLayout };
-  if (typeof module !== 'undefined') module.exports = { boxLayout };
+  root.boxes = { boxLayout, board };
+  if (typeof module !== 'undefined') module.exports = { boxLayout, board };
 })(typeof window !== 'undefined' ? window : globalThis);

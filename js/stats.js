@@ -1,6 +1,20 @@
 /* Pure data: sums up the part of the network that is showing. No drawing here.
    Central articles are left out of the counts, as almost everything cites them. */
 (function (root) {
+  /* The sets of two or more papers showing that are joined to each other by any chain of citations,
+     biggest first. Links to a central article don't count, or they would all be one group. */
+  function connectedGroups({ nodes, byId }) {
+    const met = new Set(), groups = [], shown = (n) => !n.isSeed && !n.hidden;
+    for (const n of nodes) {
+      if (!shown(n) || met.has(n)) continue;
+      const group = [n];
+      met.add(n);
+      for (const m of group) for (const id of m.neighbours) { const o = byId.get(id); if (shown(o) && !met.has(o)) { met.add(o); group.push(o); } }
+      if (group.length > 1) groups.push(group);
+    }
+    return groups.sort((a, b) => b.length - a.length);
+  }
+
   /* A cluster is a paper cited by at least `least` of the others showing, with the ones citing it. */
   function networkStats({ nodes, byId }, least = 1) {
     const centres = nodes.filter((n) => n.isSeed);
@@ -10,15 +24,7 @@
     const total = (list, f) => list.reduce((t, x) => t + f(x), 0), count = papers.length;
     const citations = total(papers, (n) => citers.get(n.id).length), pairs = total(papers, (n) => near.get(n.id).size) / 2;
 
-    // Groups: papers joined to each other by any chain of citations.
-    const met = new Set(), groups = [];
-    for (const n of papers) {
-      if (met.has(n.id)) continue;
-      const group = [n.id];
-      met.add(n.id);
-      for (const id of group) for (const other of near.get(id)) if (!met.has(other)) { met.add(other); group.push(other); }
-      if (group.length > 1) groups.push(group.length);
-    }
+    const groups = connectedGroups({ nodes, byId });
 
     // Of all pairs of papers linked to the same paper, the share that are linked to each other.
     let closed = 0, open = 0;
@@ -42,7 +48,7 @@
       clusters: hubs.length, largest: hubs.length ? citers.get(hubs[0].id).length : 0,
       clusterAverage: hubs.length ? total(hubs, (n) => citers.get(n.id).length) / hubs.length : 0,
       bridging: [...cites.values()].filter((c) => c > 1).length,
-      groups: groups.length, largestGroup: Math.max(0, ...groups),
+      groups: groups.length, largestGroup: groups.length ? groups[0].length : 0,
       clustering: open ? closed / open : 0,
       // Papers showing that cite every article at the centre.
       citingAllCentres: papers.filter((n) => centres.every((c) => c.citedBy.has(n.id))).length,
@@ -58,6 +64,6 @@
     return total >= 1000 && sparse && s.top.length ? s.top[0] : null;
   }
 
-  root.stats = { networkStats, keyDevelopment };
-  if (typeof module !== 'undefined') module.exports = { networkStats, keyDevelopment };
+  root.stats = { networkStats, connectedGroups, keyDevelopment };
+  if (typeof module !== 'undefined') module.exports = { networkStats, connectedGroups, keyDevelopment };
 })(typeof window !== 'undefined' ? window : globalThis);
