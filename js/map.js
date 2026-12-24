@@ -8,7 +8,7 @@
   function separate(gap) {
     let nodes;
     function force() {
-      for (let pass = 0; pass < 2; pass++) {
+      for (let pass = 0; pass < 6; pass++) {
         const row = [...nodes].sort((a, b) => a.x - b.x);
         const widest = d3.max(row, (n) => n.w);
         for (let i = 0; i < row.length; i++) {
@@ -65,7 +65,7 @@
         const core = nodes.filter((n) => n.layer < 2);
         const deepest = d3.max(nodes, (n) => n.layer);
         const area = d3.sum(core, (n) => (n.w + 16) * (n.h + 16));
-        const reach = Math.sqrt((area * 1.5) / Math.PI);
+        const reach = Math.sqrt((area * 1.75) / Math.PI);
         // Stretch the cloud to the shape of the window, so tiles use the space.
         const wide = Math.max(0.6, Math.min(1.6, Math.sqrt((width || 1) / (height || 1))));
         const degree = (l) => Math.min(l.source.links, l.target.links) || 1;
@@ -82,7 +82,7 @@
             n.vx += n.x * pull; n.vy += n.y * pull;
           }
         };
-        sim.force('link', d3.forceLink(links.filter((l) => !l.spoke && l.source.layer < 2 && l.target.layer < 2)).id((d) => d.id).distance(95).strength((l) => 0.45 / degree(l)))
+        sim.force('link', d3.forceLink(links.filter((l) => !l.spoke && l.source.layer < 2 && l.target.layer < 2)).id((d) => d.id).distance(95).strength((l) => 0.22 / degree(l)))
           .force('charge', d3.forceManyBody().strength((d) => (d.isSeed ? -900 : d.layer > 1 ? 0 : -160)).distanceMax(700))
           .force('x', d3.forceX(0).strength(0.03)).force('y', d3.forceY(0).strength(0.04))
           .force('separate', separate(11)).force('ring', ring);
