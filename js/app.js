@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => n.toLocaleString('en-GB');
 
-  const state = { seed: null, papers: [], added: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [], least: 0, years: [], from: null, to: null, clusters: false, size: 0 };
+  const state = { seed: null, papers: [], added: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [], least: 0, years: [], from: null, to: null, size: 0 };
   let request = null, previewed = null, citingTimer = 0;
 
   const map = createMap($('map'), {
@@ -245,7 +245,7 @@
     const most = d3.max(state.net.nodes, (n) => (n.isSeed ? 0 : [...n.citedBy].filter((id) => !state.net.byId.get(id).isSeed).length)) || 0;
     state.sizes = SIZES.filter((n) => n <= most);
     const at = Math.max(0, d3.bisectRight(state.sizes, state.size) - 1);
-    state.size = state.sizes[at]; map.setClusterSize(Math.max(1, state.size));
+    state.size = state.sizes[at];
     $('size').max = Math.max(1, state.sizes.length - 1); $('size').value = at;
     $('size-control').hidden = most < 1;
   }
@@ -254,10 +254,10 @@
   function showLimits() {
     const n = state.least;
     $('least-value').textContent = !n ? 'All' : n >= 1000 ? '1,000+' : fmt(n);
-    $('least').setAttribute('aria-valuetext', n ? `Cited by at least ${fmt(n)}` : 'All papers');
+    $('least').setAttribute('aria-valuetext', n ? `Cited by at least ${fmt(n)} in all literature` : 'All papers');
 
     $('size-value').textContent = state.size ? `${state.size}+` : 'All';
-    $('size').setAttribute('aria-valuetext', state.size ? `Clusters with at least ${state.size} citing papers` : 'All papers');
+    $('size').setAttribute('aria-valuetext', state.size ? `Clusters with at least ${state.size} citing ${state.size === 1 ? 'paper' : 'papers'}` : 'All papers');
 
     const last = state.years.length - 1, low = +$('year-low').value, high = +$('year-high').value;
     const from = state.years[low], to = state.years[high];
@@ -268,13 +268,12 @@
     }
 
     const limited = state.from != null || state.to != null, note = $('limits-note');
-    note.hidden = !state.net || (!n && !limited && !state.clusters && !state.size);
+    note.hidden = !state.net || (!n && !limited && !state.size);
     if (note.hidden) return;
     const rules = [];
     if (limited) rules.push(from === to ? `from ${from}` : `from ${from} to ${to}`);
-    if (n) rules.push(`cited by at least ${fmt(n)} ${n === 1 ? 'other' : 'others'}`);
-    if (state.size > 1) rules.push(`in a cluster with at least ${fmt(state.size)} citing papers`);
-    else if (state.clusters || state.size) rules.push('in a cluster');
+    if (n) rules.push(`cited by at least ${fmt(n)} in all literature`);
+    if (state.size) rules.push(`in a cluster with at least ${fmt(state.size)} citing ${state.size === 1 ? 'paper' : 'papers'}`);
     const undated = limited ? state.net.nodes.filter((p) => !p.isSeed && !p.year).length : 0;
     note.textContent = `${fmt(papers().length)} of the ${fmt(state.net.nodes.filter((p) => !p.isSeed).length)} loaded papers are ${[rules.slice(0, -1).join(', '), rules[rules.length - 1]].filter(Boolean).join(' and ')}. The rest are hidden${undated ? `, including ${fmt(undated)} with no date` : ''}.`;
   }
@@ -303,7 +302,7 @@
     const { from, to, least } = state;
     const outside = (n) => (from != null && !(n.year >= from)) || (to != null && !(n.year && n.year <= to));
     for (const n of state.net.nodes) n.hidden = !n.isSeed && (n.citations < least || outside(n));
-    if (state.clusters || state.size) hideUnclustered(state.net, Math.max(1, state.size));
+    if (state.size) hideUnclustered(state.net, state.size);
   }
 
   function card(p) {
@@ -432,15 +431,7 @@
     $(id).onchange = () => { if (state.net) { cancelAnimationFrame(sliderFrame); hidePapers(true); } };
   };
   slider('least', () => { state.least = STEPS[+$('least').value]; });
-  slider('size', () => { state.size = state.sizes[+$('size').value] || 0; map.setClusterSize(Math.max(1, state.size)); });
-  $('clusters').onclick = () => {
-    state.clusters = !state.clusters;
-    $('clusters').setAttribute('aria-pressed', String(state.clusters));
-    if (state.clusters && $('group').checked) { $('group').checked = false; map.setGrouped(false); } // clusters have their own layout
-    if (state.net) markHidden();
-    map.setClustered(state.clusters);
-    if (state.net) hidePapers(true);
-  };
+  slider('size', () => { state.size = state.sizes[+$('size').value] || 0; });
   // Each dot stops at the other, so they can meet on a single year but not cross. Dragging from
   // where they meet moves whichever dot suits the direction, as only one of them can be on top.
   let met = null;

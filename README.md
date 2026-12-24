@@ -34,19 +34,15 @@ Papers from layers 2 and 3 have a coloured dot on the corner. Each paper belongs
 
 ## Showing only well-cited papers
 
-The **Cited by at least** slider hides papers cited fewer times than you choose, from 1 up to 1,000 or more. All the way left shows everything. Your article always stays. It uses each paper's total citations in OpenAlex, and applies to the map, the list and the CSV. In the network view, tiles keep their places when others are hidden, unless a whole year goes and the rings close up. The linear view always closes up.
+The **Cited by at least in all literature** slider hides papers cited fewer times than you choose, from 1 up to 1,000 or more. All the way left shows everything. Your article always stays. It uses each paper's total citations in OpenAlex, and applies to the map, the list and the CSV. In the network view, tiles keep their places when others are hidden, unless a whole year goes and the rings close up. The linear view always closes up.
 
 ## Choosing years
 
-The **Years** slider has two dots: the left one sets the earliest year shown and the right one the latest. Put them together to see a single year. Papers with no date show only while the slider covers every year. In the network view, only years with a paper showing get a ring, so the map gains and loses rings as you drag. It works alongside **Cited by at least**, and also applies to the list and the CSV.
+The **Years** slider has two dots: the left one sets the earliest year shown and the right one the latest. Put them together to see a single year. Papers with no date show only while the slider covers every year. In the network view, only years with a paper showing get a ring, so the map gains and loses rings as you drag. It works alongside **Cited by at least in all literature**, and also applies to the list and the CSV.
 
-## Showing only clusters
+## Cluster size
 
-Press **Only Show Clusters** to keep just the articles that another article on the map cites, and the articles citing them. Citing a central article doesn't count, since every paper on the map does. It looks only at papers the sliders leave showing, so narrowing the years can break up a cluster. Press it again to bring everything back.
-
-The **Cluster Size** slider sets how many articles on the map must cite an article for its cluster to show. At 3, you see articles cited by at least three others here, and the ones citing them. It works with or without the button, and its top end is the most citations any article has on the map.
-
-In the network view, the button also swaps the year rings for clusters. Each has a coloured boundary around an article and the ones citing it, and is named after the article cited. An article citing two or more clusters sits between them, inside every boundary it belongs to. The most cited articles on the map become clusters first, and more are added until every article is in at least one, so an article whose citers are all covered already may not get a cluster of its own. The colours only tell neighbouring clusters apart.
+The **Cluster Size** slider goes by citations between the papers on the map. At 3, you see only papers cited by at least three others here, and the papers citing them. All the way left shows everything, and the top end is the most citations any paper has on the map. Citing a central article doesn't count, since every paper does that. It looks only at papers the other sliders leave showing, so narrowing the years can shrink a cluster.
 
 ## How much it loads
 
