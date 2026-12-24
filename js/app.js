@@ -1,6 +1,7 @@
 (function () {
   const { findPaper, searchTitle, citingPapers, nextLayer, LookupError } = openalex;
   const { buildNetwork, hideUnclustered, shortCite, toCsv } = network;
+  const { networkStats } = stats;
   const PAGES_PER_LOAD = 3; // 100 papers a page
   const OUTER_LAYER = 150; // most papers shown in each of layers 2 and 3
   const $ = (id) => document.getElementById(id);
@@ -224,7 +225,7 @@
     $('more').hidden = !state.nextPage && !state.added.some((a) => a.nextPage);
 
     $('filter').value = $('subject').value = $('layer').value = '';
-    fillFilters(); showLimits();
+    fillFilters(); showLimits(); showStats();
     showSelected(); renderList();
   }
 
@@ -304,6 +305,53 @@
     const outside = (n) => (from != null && !(n.year >= from)) || (to != null && !(n.year && n.year <= to));
     for (const n of state.net.nodes) n.hidden = !n.isSeed && (n.citations < least || outside(n));
     if (state.size) hideUnclustered(state.net, state.size);
+  }
+
+  /* The right-hand column: figures for whatever the map is showing now. */
+  function showStats() {
+    const s = networkStats(state.net, Math.max(1, state.size));
+    const share = (n, of) => (of ? `${fmt(n)} (${Math.round((n / of) * 100)}%)` : fmt(n));
+    const decimal = (n, places) => n.toLocaleString('en-GB', { maximumFractionDigits: places, minimumFractionDigits: places });
+    const fill = (id, rows) => $(id).replaceChildren(...rows.filter(Boolean).map(([name, value, note]) => {
+      const row = el('div'), term = el('dt', name);
+      if (note) term.append(el('small', note));
+      row.append(term, el('dd', value));
+      return row;
+    }));
+    $('stats-scope').textContent = s.papers < s.loaded
+      ? `For the ${fmt(s.papers)} of ${fmt(s.loaded)} loaded papers now showing. Central articles aren’t counted.`
+      : `For all ${fmt(s.loaded)} papers on the map. Central articles aren’t counted.`;
+    fill('stats-network', [
+      ['Papers', fmt(s.papers)],
+      ...(state.depth > 1 ? s.layers.slice(0, state.depth).map((n, i) => [`Papers in layer ${i + 1}`, fmt(n)]) : []),
+      s.centres > 1 && ['Central articles', fmt(s.centres)],
+      ['Citations between papers', fmt(s.citations)],
+      ['Average citations per paper', decimal(s.average, 1)],
+      ['Density', `${decimal(s.density * 100, 1)}%`, 'Share of all possible pairs of papers that are linked'],
+      ['Unlinked papers', share(s.unlinked, s.papers), 'Neither cite nor are cited by others here'],
+      ['Years', s.years ? (s.years[0] === s.years[1] ? String(s.years[0]) : s.years.join('–')) : 'None'],
+      s.medianYear && ['Median year', String(s.medianYear)],
+      ['Journals and other sources', fmt(s.journals)],
+    ]);
+    $('stats-cluster-note').textContent = `A cluster is a paper cited by at least ${fmt(Math.max(1, state.size))} ${state.size > 1 ? 'others' : 'other'} here, with the papers citing it.`;
+    fill('stats-clusters', [
+      ['Clusters', fmt(s.clusters)],
+      ['Largest cluster', fmt(s.largest), 'Citing papers'],
+      ['Average cluster', decimal(s.clusterAverage, 1), 'Citing papers'],
+      ['Papers bridging clusters', share(s.bridging, s.papers), 'Cite the main paper of two or more clusters'],
+      ['Connected groups', fmt(s.groups), 'Sets of papers joined by any chain of citations'],
+      ['Largest connected group', share(s.largestGroup, s.papers)],
+      ['Clustering coefficient', decimal(s.clustering, 2), 'From 0 to 1: how often two papers linked to the same paper are linked to each other'],
+    ]);
+    $('stats-top-section').hidden = !s.top.length;
+    $('stats-top').replaceChildren(...s.top.map(({ paper, citers }) => {
+      const item = el('li'), b = el('button', null, { type: 'button', title: paper.title });
+      b.append(el('span', shortCite(paper)), el('b', fmt(citers)));
+      b.setAttribute('aria-label', `${shortCite(paper)}, cited by ${fmt(citers)} here`);
+      b.onclick = () => select(paper);
+      item.append(b);
+      return item;
+    }));
   }
 
   function card(p) {
@@ -420,7 +468,7 @@
   /* The sliders hide papers as they move; the lists are rebuilt once they stop. */
   let sliderFrame = 0;
   const hidePapers = (settled) => {
-    markHidden(); showLimits();
+    markHidden(); showLimits(); showStats();
     if (state.selected && state.selected.hidden) select(null);
     map.updateHidden(settled);
     if (settled) { fillFilters(); renderList(); }

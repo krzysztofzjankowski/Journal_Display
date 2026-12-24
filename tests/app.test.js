@@ -186,3 +186,26 @@ test('undoing a box returns tiles to their places, or beside them if taken', () 
   const [x, y] = places.get('B');
   assert.ok(Math.abs(x - 510) >= 50 || Math.abs(y - 10) >= 70);
 });
+
+test('figures describe only the papers showing', () => {
+  const { networkStats } = require('../js/stats.js');
+  const { buildNetwork: build } = require('../js/network.js');
+  const p = (id, references, year, venue) => ({ id, references, year, venue, citations: 0, authors: [], title: id });
+  // B, C and D cite A; C also cites B (one triangle). F cites E. G stands alone. All cite the seed.
+  const net = build(p('S', [], 2000), [[p('A', ['S'], 2005, 'J'), p('B', ['S', 'A'], 2006, 'J'), p('C', ['S', 'A', 'B'], 2008, 'K'), p('D', ['S', 'A'], 2010, 'K'), p('E', ['S'], 2011, 'K'), p('F', ['S', 'E'], 2012), p('G', ['S'], null)]]);
+  const s = networkStats(net);
+  assert.equal(s.papers, 7); assert.equal(s.citations, 5); assert.equal(s.unlinked, 1); assert.equal(s.journals, 2);
+  assert.ok(Math.abs(s.density - 5 / 21) < 1e-9);
+  assert.deepEqual(s.years, [2005, 2012]); assert.equal(s.medianYear, 2009);
+  assert.equal(s.clusters, 3); assert.equal(s.largest, 3); assert.equal(s.bridging, 1);
+  assert.equal(s.groups, 2); assert.equal(s.largestGroup, 4);
+  assert.ok(Math.abs(s.clustering - 3 / 5) < 1e-9); // pairs around A: 3, around B: 1, around C: 1
+  assert.equal(s.top[0].paper.id, 'A');
+  assert.equal(networkStats(net, 2).clusters, 1);
+  net.byId.get('C').hidden = true;
+  const less = networkStats(net);
+  assert.equal(less.papers, 6); assert.equal(less.citations, 3); assert.equal(less.clustering, 0); assert.equal(less.loaded, 7);
+  for (const n of net.nodes) if (!n.isSeed) n.hidden = true;
+  const none = networkStats(net);
+  assert.deepEqual([none.papers, none.average, none.density, none.largestGroup, none.years], [0, 0, 0, 0, null]);
+});
