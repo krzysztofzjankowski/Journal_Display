@@ -12,7 +12,7 @@ Each paper is drawn as a small front page: journal, year, title, authors, the fi
 
 - **Network:** your article is in the centre, with the papers around it in rings by year. The newest year is the ring nearest the middle, and older years are further out. Within a ring, papers sit as close as possible to the ones they are linked to.
 
-  Click a paper to make it the new central article; your browser's back button returns to the last one. On a touchscreen, the first tap shows the paper and the second centres on it. If nothing cites a paper, it can't be the centre.
+  Click a paper to see its details beside the map. **Make this the centre** there redraws the map around it, and your browser's back button returns to the last one. If nothing cites a paper, it can't be the centre.
 
   Tick **Group by journal** to put papers in blocks by journal instead of rings by year, with the journal's name above. The blocks with most papers sit nearest the middle, newest papers first. Journals with only one paper on the map share a block at the bottom.
 

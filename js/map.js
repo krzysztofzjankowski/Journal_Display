@@ -645,7 +645,6 @@
       })
       .on('end', () => { if (dragged) endDrag(); }));
 
-    let byTouch = false;
     const zoom = d3.zoom().scaleExtent([0.05, 8]).on('zoom', (e) => {
       transform = e.transform;
       if (e.sourceEvent) { touched = true; onHover(null); }
@@ -659,8 +658,7 @@
         onHover(hovered);
       })
       .on('pointerleave', () => { if (dragged) return; hovered = null; onHover(null); draw(); })
-      .on('pointerdown.kind', (e) => { byTouch = e.pointerType === 'touch'; })
-      .on('click', (e) => onSelect(at(e).node, { byTouch, network: layout === 'network' }));
+      .on('click', (e) => onSelect(at(e).node));
 
     new ResizeObserver(resize).observe(canvas);
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readTheme(); draw(); });

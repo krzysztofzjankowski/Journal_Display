@@ -10,12 +10,7 @@
   let request = null, previewed = null, citingTimer = 0;
 
   const map = createMap($('map'), {
-    onSelect(n, { byTouch, network }) {
-      if (!n || n.isSeed) return select(null);
-      // There's no hovering on a touchscreen, so the first tap shows the paper and the second centres on it.
-      if (!network || (byTouch && n !== state.selected)) return select(n);
-      centreOn(n);
-    },
+    onSelect: (n) => select(n && !n.isSeed ? n : null),
     topSpace: () => $('controls').offsetHeight,
     onArrange: (moved) => { $('reset').hidden = !moved; },
     onHover(n) {
