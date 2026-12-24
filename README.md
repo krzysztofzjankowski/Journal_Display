@@ -8,7 +8,7 @@ Download the repo and open `index.html` in a browser. There is nothing to instal
 
 ## What the map shows
 
-Each paper is drawn as a small front page: journal, year, title, authors, the first sentence of the abstract and how often it is cited. Point at one to read it alongside every paper on the map that cites it, or zoom in. When there are too many to fit, the most cited are shown. About one paper in five has no abstract in OpenAlex, so its page leaves that part out.
+Each paper is drawn as a small front page: journal, year, title, authors, the first sentence of the abstract and how often it is cited. Point at one to read it alongside every paper on the map that cites it, or zoom in. When there are too many to fit, the most cited are shown. The central article shows only itself. About one paper in five has no abstract in OpenAlex, so its page leaves that part out.
 
 - **Network:** your article is in the centre, with the papers around it in rings by year. The newest year is the ring nearest the middle, and older years are further out. Within a ring, papers sit as close as possible to the ones they are linked to.
 

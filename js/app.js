@@ -21,7 +21,8 @@
       if (!n) return;
       map.preview($('tip'), n, false);
       // A short pause, so sweeping across the map doesn't flash up every paper's citations.
-      citingTimer = setTimeout(() => map.preview($('tip'), n, true), 180);
+      // Everything in layer 1 cites the central article, so it only shows itself.
+      if (!n.isSeed) citingTimer = setTimeout(() => map.preview($('tip'), n, true), 180);
     },
   });
 
