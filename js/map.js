@@ -49,11 +49,13 @@
 
     /* Where every tile sits in the network view, kept per article for the session, separately for
        rings and journals.
-       `arranged` means the person has moved something; `moved` holds the papers they moved. */
+       `arranged` means the person has moved something; `moved` holds the papers they moved.
+       `mids` is how far out each year's ring was when its papers were last placed, and `angles`
+       the direction each paper takes when every year is showing. */
     const records = new Map();
     let rec = null;
     const storeKey = (id) => 'citation-map-years:' + id;
-    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], blocks: [], arranged: false, wide: 1 });
+    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null });
 
     const recordKey = () => seed.id + (grouped ? ':journals' : '');
     const mode = () => (layout === 'timeline' ? 'timeline' : grouped ? 'journals' : 'rings');
@@ -63,22 +65,30 @@
         const r = blank();
         try {
           const kept = JSON.parse(sessionStorage.getItem(storeKey(id)));
-          if (kept) Object.assign(r, { arranged: true, wide: kept.wide, rings: kept.rings, blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places) });
+          if (kept) Object.assign(r, { arranged: true, wide: kept.wide, rings: kept.rings, blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
         } catch { /* storage blocked or unreadable: start fresh */ }
         records.set(id, r);
       }
       return records.get(id);
     }
 
+    /* The network's rings are only for years with a paper showing. Papers from other years are out
+       of the layout until their year comes back. */
+    const yearOf = (n) => n.year || null;
+    let ringYears = new Set();
+    const yearsShowing = () => new Set(nodes.filter((n) => !n.hidden && !n.isSeed).map(yearOf));
+    const inLayout = (n) => mode() !== 'rings' || n.isSeed || ringYears.has(yearOf(n));
+
     /* Notes the current places, or where tiles are heading if they're on their way. */
     function remember() {
       if (!rec || layout !== 'network' || !nodes.length || nodes[0].x == null) return;
       for (const n of nodes) {
+        if (!inLayout(n)) continue; // keeps the place it had when its year was last showing
         const [x, y] = gliding ? n.goal : [n.x, n.y];
         rec.places.set(n.id, [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
       }
       if (!rec.arranged) return;
-      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ wide: rec.wide, rings: rec.rings, blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places] })); } catch { /* still kept in memory */ }
+      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ wide: rec.wide, rings: rec.rings, blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
     }
 
     const sim = d3.forceSimulation().stop().on('tick', draw).on('end', finish);
@@ -137,43 +147,55 @@
     }
 
     function arrangeNetwork() {
-      if (rec.arranged && nodes.every((n) => rec.places.has(n.id))) {
+      ringYears = yearsShowing();
+      const placed = nodes.filter(inLayout);
+      for (const n of nodes) { // papers left out wait, hidden, wherever they are
+        if (inLayout(n)) continue;
+        if (n.x == null) n.x = n.y = 0;
+        n.goal = n.home = [n.x, n.y];
+      }
+      const sameRings = grouped || (rec.rings.length === ringYears.size && rec.rings.every((r) => ringYears.has(r.year)));
+      if (rec.arranged && sameRings && placed.every((n) => rec.places.has(n.id))) {
         // Everything has a place in the layout someone made: go back to it.
-        for (const n of nodes) { n.goal = rec.places.get(n.id).slice(); if (n.x == null) [n.x, n.y] = n.goal; }
+        for (const n of placed) { n.goal = rec.places.get(n.id).slice(); if (n.x == null) [n.x, n.y] = n.goal; }
         sim.nodes(nodes);
         return glide();
       }
 
       // Stretch the rings to the shape of the window. A layout someone has made keeps its shape.
       const wide = rec.arranged ? rec.wide : Math.max(0.65, Math.min(1.45, Math.sqrt((width || 1) / (height || 1))));
-      const before = { rings: rec.rings, blocks: rec.blocks };
+      const before = { mids: rec.mids, blocks: rec.blocks };
       let places;
       if (grouped) ({ places, blocks: rec.blocks } = journalLayout(nodes, { width: Math.max(300, width - 48), height: Math.max(260, height - topSpace() - 100) }));
       else {
-        const known = new Map([...rec.places].filter(([id]) => id !== seed.id).map(([id, [x, y]]) => [id, Math.atan2(y * wide, x / wide)]));
-        ({ places, rings: rec.rings } = ringLayout(nodes, { wide, known: rec.arranged ? known : null }));
+        const anglesOf = (spots) => new Map([...spots].filter(([id]) => id !== seed.id).map(([id, [x, y]]) => [id, Math.atan2(y * wide, x / wide)]));
+        const all = placed.length === nodes.length;
+        // With some years left out, papers still take roughly the direction they have on the full map.
+        if (!rec.arranged && !all && !(rec.angles && nodes.every((n) => n.isSeed || rec.angles.has(n.id)))) rec.angles = anglesOf(ringLayout(nodes, { wide }).places);
+        const known = rec.arranged ? anglesOf(rec.places) : all ? null : rec.angles;
+        ({ places, rings: rec.rings } = ringLayout(placed, { wide, known }));
+        if (all && !rec.arranged) rec.angles = anglesOf(places);
+        rec.mids = new Map([...before.mids, ...rec.rings.map((r) => [r.year, r.mid])]);
       }
       rec.wide = wide;
 
-      const held = rec.arranged ? nodes.filter((n) => rec.moved.has(n.id) && rec.places.has(n.id)) : [];
-      for (const n of nodes) n.goal = places.get(n.id);
+      const held = rec.arranged ? placed.filter((n) => rec.moved.has(n.id) && rec.places.has(n.id)) : [];
+      for (const n of placed) n.goal = places.get(n.id);
       if (!held.length) {
-        for (const n of nodes) if (n.x == null) [n.x, n.y] = n.goal.map((v) => v * 0.6);
+        for (const n of placed) if (n.x == null) [n.x, n.y] = n.goal.map((v) => v * 0.6);
         sim.nodes(nodes);
         return glide();
       }
       // The rings or blocks may have shifted to fit new papers. Tiles someone moved shift with them.
-      const shared = before.rings.map((b) => [b.mid, rec.rings.find((r) => r.year === b.year)]).filter(([, r]) => r);
-      const widen = d3.scaleLinear([0, ...shared.map(([m]) => m)], [0, ...shared.map(([, r]) => r.mid)]);
       const blockOf = (blocks, id) => blocks.find((b) => b.ids.includes(id));
-      for (const n of nodes) { n.home = n.goal; [n.x, n.y] = n.home; }
+      for (const n of placed) { n.home = n.goal; [n.x, n.y] = n.home; }
       for (const n of held) {
         const [x, y] = rec.places.get(n.id);
         if (grouped) {
           const was = blockOf(before.blocks, n.id), now = blockOf(rec.blocks, n.id);
           n.home = was && now ? [x + now.x + now.w / 2 - was.x - was.w / 2, y + now.y + now.h / 2 - was.y - was.h / 2] : [x, y];
         } else {
-          const r = Math.hypot(x / wide, y * wide), by = r && shared.length ? widen(r) / r : 1;
+          const was = before.mids.get(yearOf(n)), by = was && !n.isSeed ? rec.mids.get(yearOf(n)) / was : 1;
           n.home = [x * by, y * by];
         }
         n.goal = n.home;
@@ -302,6 +324,16 @@
     function updateHidden(settled) {
       listSeen();
       if (hovered && hovered.hidden) { hovered = null; onHover(null); }
+      if (mode() === 'rings') {
+        const now = yearsShowing();
+        if (now.size !== ringYears.size || [...now].some((y) => !ringYears.has(y))) {
+          if (gliding) finish(); else remember();
+          touched = false; // the map changes size, so bring it all back into view
+          applyForces();
+          tidied = new Set(seen);
+          return;
+        }
+      }
       if (!settled) return draw();
       const back = new Set(seen.filter((n) => !tidied.has(n)));
       tidied = new Set(seen);

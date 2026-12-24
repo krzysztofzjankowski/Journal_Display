@@ -32,11 +32,11 @@ Papers from layers 2 and 3 have a coloured dot on the corner. Each paper belongs
 
 ## Showing only well-cited papers
 
-The **Cited at least** slider hides papers cited fewer times than you choose, from 1 up to 1,000 or more. All the way left shows everything. Your article always stays. It uses each paper's total citations in OpenAlex, and applies to the map, the list and the CSV. In the network view, tiles keep their places when others are hidden; the linear view closes up.
+The **Cited at least** slider hides papers cited fewer times than you choose, from 1 up to 1,000 or more. All the way left shows everything. Your article always stays. It uses each paper's total citations in OpenAlex, and applies to the map, the list and the CSV. In the network view, tiles keep their places when others are hidden, unless a whole year goes and the rings close up. The linear view always closes up.
 
 ## Choosing years
 
-The **Years** slider has two dots: the left one sets the earliest year shown and the right one the latest. Put them together to see a single year. Papers with no date show only while the slider covers every year. It works alongside **Cited at least**, and also applies to the list and the CSV.
+The **Years** slider has two dots: the left one sets the earliest year shown and the right one the latest. Put them together to see a single year. Papers with no date show only while the slider covers every year. In the network view, only years with a paper showing get a ring, so the map gains and loses rings as you drag. It works alongside **Cited at least**, and also applies to the list and the CSV.
 
 ## How much it loads
 
