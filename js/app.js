@@ -13,6 +13,7 @@
     onSelect: (n) => select(n && n.id !== state.seed.id ? n : null),
     onCentre: (n, joins) => (joins ? addCentre(n) : removeCentre(n.id)),
     topSpace: () => $('controls').offsetHeight,
+    boxButton: $('box'),
     onArrange: (moved) => { $('reset').hidden = !moved; },
     onHover(n) {
       if (n === previewed) return;

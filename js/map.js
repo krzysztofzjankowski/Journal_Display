@@ -3,6 +3,7 @@
   const { shortCite } = root.network;
   const { ringLayout } = root.rings;
   const { journalLayout } = root.journals;
+  const { boxLayout } = root.boxes;
   const { PAGE_W, PAGE_H, drawTile } = root.tile;
   const PREVIEW_BELOW = 190; // tiles narrower than this on screen get a readable copy on hover
   const PREVIEW_W = 250, CITING_MIN_W = 118; // screen widths of those copies
@@ -42,7 +43,7 @@
      1,000 and 158 for 10,000. It rises more and more slowly, so one famous paper can't swamp the map. */
   const tileWidth = (citations) => 36 + 150 * (1 - Math.exp(-Math.sqrt(Math.max(0, citations)) / 60));
 
-  function createMap(canvas, { onSelect, onHover, onArrange, onCentre, topSpace }) {
+  function createMap(canvas, { onSelect, onHover, onArrange, onCentre, topSpace, boxButton }) {
     const ctx = canvas.getContext('2d');
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
     let nodes = [], links = [], seen = [], seenLinks = [], seed = null, byId = new Map();
@@ -55,11 +56,12 @@
        rings and journals.
        `arranged` means the person has moved something; `moved` holds the papers they moved.
        `mids` is how far out each year's ring was when its papers were last placed, and `angles`
-       the direction each paper takes when every year is showing. */
+       the direction each paper takes when every year is showing. `boxes` holds the papers boxed up
+       with the ones citing them. */
     const records = new Map();
     let rec = null;
     const storeKey = (id) => 'citation-map-sized:' + id;
-    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null, centres: '' });
+    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null, centres: '', boxes: [] });
 
     const recordKey = () => seed.id + (grouped ? ':journals' : '');
     const mode = () => (layout === 'timeline' ? 'timeline' : grouped ? 'journals' : 'rings');
@@ -69,7 +71,7 @@
         const r = blank();
         try {
           const kept = JSON.parse(sessionStorage.getItem(storeKey(id)));
-          if (kept) Object.assign(r, { arranged: true, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, centres: kept.centres || '', blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
+          if (kept) Object.assign(r, { arranged: true, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, centres: kept.centres || '', boxes: (kept.boxes || []).map(([hub, pins]) => ({ hub, pins: new Map(pins) })), blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
         } catch { /* storage blocked or unreadable: start fresh */ }
         records.set(id, r);
       }
@@ -93,7 +95,7 @@
         rec.places.set(n.id, [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
       }
       if (!rec.arranged) return;
-      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ wide: rec.wide, rings: rec.rings, centre: rec.centre, centres: rec.centres, blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
+      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ wide: rec.wide, rings: rec.rings, centre: rec.centre, centres: rec.centres, boxes: rec.boxes.map((b) => [b.hub, [...b.pins]]), blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
     }
 
     const sim = d3.forceSimulation().stop().on('tick', draw).on('end', finish);
@@ -106,7 +108,7 @@
 
     function readTheme() {
       const css = getComputedStyle(document.documentElement);
-      for (const k of ['stage', 'ink', 'ink-soft', 'edge', 'edge-strong', 'seed', 'year-old', 'year-mid', 'year-new', 'page', 'page-ink', 'page-soft', 'page-line', 'page-edge', 'layer-2', 'layer-3']) theme[k] = css.getPropertyValue('--' + k).trim();
+      for (const k of ['stage', 'ink', 'ink-soft', 'edge', 'edge-strong', 'seed', 'year-old', 'year-mid', 'year-new', 'page', 'page-ink', 'page-soft', 'page-line', 'page-edge', 'layer-2', 'layer-3', 'box-1', 'box-2', 'box-3', 'box-4', 'box-5', 'box-6']) theme[k] = css.getPropertyValue('--' + k).trim();
       colour = d3.scaleSequential(years, d3.piecewise(d3.interpolateLab, [theme['year-old'], theme['year-mid'], theme['year-new']])).clamp(true);
     }
     const band = (n) => (n.isSeed ? theme.seed : n.year ? colour(n.year) : theme['page-line']);
@@ -197,6 +199,17 @@
 
       const held = rec.arranged ? placed.filter((n) => rec.moved.has(n.id) && rec.places.has(n.id) && (grouped || !n.isSeed)) : [];
       for (const n of placed) n.goal = places.get(n.id);
+      if (!grouped && liveBoxes().length) {
+        const at = new Map(placed.map((n) => [n.id, n.goal]));
+        for (const n of held) {
+          const [x, y] = rec.places.get(n.id), was = before.mids.get(yearOf(n)), by = was ? rec.mids.get(yearOf(n)) / was : 1;
+          at.set(n.id, [x * by, y * by]);
+        }
+        settleBoxes(at);
+        for (const n of placed) if (n.x == null) [n.x, n.y] = n.goal.map((v) => v * 0.6);
+        sim.nodes(nodes);
+        return glide();
+      }
       if (!held.length) {
         for (const n of placed) if (n.x == null) [n.x, n.y] = n.goal.map((v) => v * 0.6);
         sim.nodes(nodes);
@@ -220,6 +233,35 @@
       }
       sim.nodes(nodes);
       makeRoom();
+    }
+
+    /* The boxes with something to show, each with the papers now showing that cite its hub. */
+    const showing = (n) => n && !n.isSeed && !n.hidden && inLayout(n);
+    const citersOf = (n) => [...n.citedBy].filter((id) => showing(byId.get(id)));
+    const liveBoxes = () => (mode() !== 'rings' ? [] : rec.boxes.map((b, i) => ({ ...b, box: b, colour: i % 6, n: byId.get(b.hub) }))
+      .filter((b) => showing(b.n)).map((b) => ({ ...b, ids: citersOf(b.n) })).filter((b) => b.ids.length));
+
+    /* Sets every tile's goal so the boxes are packed and clear of everything else. */
+    function settleBoxes(at) {
+      const goals = boxLayout(nodes.filter((n) => n.isSeed || showing(n)), at, liveBoxes(),
+        (n, x, y) => Math.hypot(x / rec.wide, y * rec.wide) > rec.centre + Math.hypot(n.w, n.h) * 0.45);
+      for (const n of nodes) n.goal = goals.get(n.id) || at.get(n.id) || [n.x, n.y];
+    }
+    function resettle(at) {
+      for (const n of nodes) n.fx = n.fy = null;
+      sim.alphaTarget(0);
+      settleBoxes(at);
+      glide(); run();
+    }
+
+    /* Boxes a paper up with everything citing it. */
+    function boxUp(n) {
+      if (gliding) finish();
+      rec.boxes = [...rec.boxes.filter((b) => b.hub !== n.id), { hub: n.id, pins: new Map() }];
+      rec.moved.add(n.id);
+      rec.arranged = true; onArrange(true);
+      hovered = null; onHover(null);
+      resettle(new Map(nodes.map((m) => [m.id, [m.x, m.y]])));
     }
 
     /* Tiles rest at home, but give way to any that are being held in place. */
@@ -248,18 +290,24 @@
         if (m.isSeed && mode() === 'rings') { m.fx = m.x; m.fy = m.y; }
       }
       n.fx = n.x; n.fy = n.y;
+      const box = liveBoxes().find((b) => b.hub === n.id); // a box moves with the paper it's built on
+      carried = box ? box.ids.map((id) => byId.get(id)) : [];
+      for (const m of carried) { m.fx = m.x; m.fy = m.y; }
       rec.moved.add(n.id);
       if (!rec.arranged) { rec.arranged = true; onArrange(true); }
       makeRoom();
       sim.alpha(0.3).alphaTarget(0.3).restart();
     }
+    let carried = [];
     function moveDrag(x, y) {
       const n = dragged, dx = x - n.fx, dy = y - n.fy;
       n.fx = n.x = x; n.fy = n.y = y;
+      for (const m of carried) { m.fx = m.x += dx; m.fy = m.y += dy; m.home = [m.x, m.y]; }
       if (!n.isSeed) {
+        const boxed = new Set(liveBoxes().flatMap((b) => [b.hub, ...b.ids])); // these stay with their box
         for (const id of n.neighbours) {
           const m = byId.get(id);
-          if (!m.isSeed) { m.home[0] += dx * 0.3; m.home[1] += dy * 0.3; }
+          if (!m.isSeed && !boxed.has(id)) { m.home[0] += dx * 0.3; m.home[1] += dy * 0.3; }
         }
       }
       draw();
@@ -296,6 +344,15 @@
         undoDrag(joins || leaves ? n : null);
         if (joins || leaves) onCentre(n, joins);
         return;
+      }
+      const live = liveBoxes();
+      if (live.length) {
+        // Put the boxes straight again: a tile moved within its box keeps its new spot there.
+        const n = dragged, at = new Map(nodes.map((m) => [m.id, m === n || carried.includes(m) ? [m.x, m.y] : m.home]));
+        for (const b of live) if (b.ids.includes(n.id)) b.box.pins.set(n.id, [n.x - at.get(b.hub)[0], n.y - at.get(b.hub)[1]]);
+        if (live.some((b) => b.ids.includes(n.id)) && !live.some((b) => b.hub === n.id)) rec.moved.delete(n.id); // it's held by its box, not by itself
+        dragged = null; carried = []; canvas.style.cursor = 'pointer';
+        return resettle(at);
       }
       dragged.home = [dragged.x, dragged.y]; // stays held where it was dropped until the rest settle
       dragged = null; canvas.style.cursor = 'pointer';
@@ -390,9 +447,13 @@
         }
       }
       if (!settled) return draw();
-      const back = new Set(seen.filter((n) => !tidied.has(n)));
+      const back = new Set(seen.filter((n) => !tidied.has(n))), changed = back.size || seen.length !== tidied.size;
       tidied = new Set(seen);
       if (layout === 'timeline') return applyForces();
+      if (changed && mode() === 'rings' && rec.boxes.length) { // what belongs in the boxes has changed
+        if (gliding) finish();
+        return resettle(new Map(nodes.map((n) => [n.id, [n.x, n.y]])));
+      }
       if (back.size && rec.arranged) {
         // Something may have been dragged into a returning paper's place, so let it find room beside it.
         if (gliding) finish();
@@ -445,6 +506,8 @@
       const on = (n) => (matches && !n.isSeed && !matches.has(n.id) ? false : !focus || n === focus || n.isSeed || focus.citedBy.has(n.id) || dragged);
 
       ({ timeline: paintYears, rings: paintRings, journals: paintBlocks })[mode()]();
+      const boxes = liveBoxes();
+      paintBoxes(boxes, focus);
 
       ctx.save();
       ctx.translate(transform.x, transform.y); ctx.scale(k, k);
@@ -489,16 +552,50 @@
         }
         ctx.restore();
       };
+      /* An arrowhead where each line meets the paper being cited. They're drawn over the tiles, as
+         the ends of the lines are usually hidden behind neighbours. The hundreds of lines to a central
+         article have theirs beside the citing paper instead (`atStart`), or they'd pile up into a blur. */
+      const heads = (list, style, alpha, px, atStart) => {
+        const size = Math.min(px / k, 26);
+        ctx.beginPath();
+        for (const { source: a, target: b } of list) {
+          const dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy);
+          if (!d) continue;
+          const t = Math.min((b.w / 2 + 2 / k) / Math.abs(dx || 1e-9), (b.h / 2 + 2 / k) / Math.abs(dy || 1e-9));
+          if (t >= 1) continue;
+          const ux = dx / d, uy = dy / d;
+          let x = b.x + dx * t, y = b.y + dy * t;
+          if (atStart) {
+            const s = Math.min(a.w / 2 / Math.abs(dx || 1e-9), a.h / 2 / Math.abs(dy || 1e-9)), off = size + 3 / k;
+            if (d * (1 - s - t) < off * 1.5) continue;
+            x = a.x - dx * s - ux * off; y = a.y - dy * s - uy * off;
+          }
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + (ux - uy * 0.45) * size, y + (uy + ux * 0.45) * size);
+          ctx.lineTo(x + (ux + uy * 0.45) * size, y + (uy - ux * 0.45) * size);
+          ctx.closePath();
+        }
+        ctx.fillStyle = style; ctx.globalAlpha = alpha; ctx.fill(); ctx.globalAlpha = 1;
+      };
+      const arrows = (about) => {
+        heads(seenLinks.filter((l) => l.spoke && !toAdded(l)), theme['edge-strong'], 0.8 * dim, Math.min(7, 3 + k * 8), true);
+        heads(seenLinks.filter(toAdded), theme.seed, 0.6 * dim, Math.min(7, 3 + k * 8), true);
+        heads(between, theme['ink-soft'], 0.85 * dim, Math.min(9, 5 + k * 6));
+        if (about) heads(seenLinks.filter((l) => l.target === about || (dragged && l.source === about)), theme.ink, about.isSeed ? 0.3 : 1, 9);
+      };
       const front = seen.filter(on);
       if (front.length < seen.length) for (const n of seen) if (!on(n)) tile(n, 0.22);
       if (focus) stroke(seenLinks.filter((l) => l.target === focus || (dragged && l.source === focus)), theme.ink, focus.isSeed ? 0.25 : 0.8, 1.6);
       for (const n of front) if (n !== focus) tile(n, 1);
+      arrows(focus);
       if (focus) tile(focus, 1);
       ctx.restore();
       if (mode() === 'journals') {
+        placeBoxButton();
         paintLabels(focus, (n) => n === focus || n.isSeed, k, paintBlockNames()); // journal names matter more here
         return;
       }
+      placeBoxButton();
       const names = layout === 'network' ? ringNames() : [];
       paintLabels(focus, on, k, names.map(({ x, y, w }) => [x - w / 2, y - 8, x + w / 2, y + 8]));
       paintRingNames(names);
@@ -545,6 +642,73 @@
       }
       return boxes;
     }
+
+    /* The outline of a box: everything close to its papers, or to the lines joining them to the paper
+       they cite. Kept until a tile in it moves. */
+    const outlines = new WeakMap();
+    function outline(b) {
+      const spots = [b.n, ...b.ids.map((id) => byId.get(id))].map((n) => [...(gliding ? n.goal : [n.x, n.y]), n.w / 2, n.h / 2]);
+      const kept = outlines.get(b.box), slack = dragged ? 3 : 0.5;
+      if (kept && kept.spots.length === spots.length && kept.spots.every((s, i) => Math.abs(s[0] - spots[i][0]) < slack && Math.abs(s[1] - spots[i][1]) < slack)) return kept.path;
+      const CELL = 12, pad = 14 + (b.colour % 3) * 4, arm = 14, edge = pad + CELL * 2;
+      const x0 = d3.min(spots, (s) => s[0] - s[2]) - edge, y0 = d3.min(spots, (s) => s[1] - s[3]) - edge;
+      const cols = Math.ceil((d3.max(spots, (s) => s[0] + s[2]) + edge - x0) / CELL), rows = Math.ceil((d3.max(spots, (s) => s[1] + s[3]) + edge - y0) / CELL);
+      const field = new Float64Array(cols * rows).fill(-CELL * 3);
+      const near = (ax, ay, bx, by, depth) => { // raises the cells inside a rectangle to `depth` where that's more
+        for (let j = Math.max(0, Math.floor((ay - y0) / CELL)); j < Math.min(rows, Math.ceil((by - y0) / CELL)); j++) {
+          for (let i = Math.max(0, Math.floor((ax - x0) / CELL)); i < Math.min(cols, Math.ceil((bx - x0) / CELL)); i++) {
+            const d = depth(x0 + (i + 0.5) * CELL, y0 + (j + 0.5) * CELL);
+            if (d > field[j * cols + i]) field[j * cols + i] = d;
+          }
+        }
+      };
+      const [hx, hy] = spots[0];
+      for (const [x, y, w, h] of spots) {
+        near(x - w - edge, y - h - edge, x + w + edge, y + h + edge, (px, py) => pad - Math.hypot(Math.max(0, Math.abs(px - x) - w), Math.max(0, Math.abs(py - y) - h)));
+        const dx = x - hx, dy = y - hy, long = dx * dx + dy * dy;
+        if (long) near(Math.min(x, hx) - edge, Math.min(y, hy) - edge, Math.max(x, hx) + edge, Math.max(y, hy) + edge, (px, py) => {
+          const t = Math.max(0, Math.min(1, ((px - hx) * dx + (py - hy) * dy) / long));
+          return arm - Math.hypot(px - hx - t * dx, py - hy - t * dy);
+        });
+      }
+      const path = new Path2D();
+      for (const shape of d3.contours().size([cols, rows]).thresholds([0])(field)[0].coordinates) {
+        const ring = shape[0].map(([x, y]) => [x0 + x * CELL, y0 + y * CELL]);
+        ring.pop();
+        d3.line().curve(d3.curveBasisClosed).context(path)(ring); // holes are left out, so a boundary is one line
+      }
+      outlines.set(b.box, { spots, path });
+      return path;
+    }
+    function paintBoxes(boxes, focus) {
+      ctx.save();
+      ctx.translate(transform.x, transform.y); ctx.scale(transform.k, transform.k);
+      for (const b of boxes) {
+        const path = outline(b), hue = theme['box-' + (b.colour + 1)], about = !focus || dragged || b.n === focus || b.ids.includes(focus.id);
+        ctx.fillStyle = theme.stage; ctx.globalAlpha = 0.85; ctx.fill(path); // quietens the rings behind
+        ctx.fillStyle = hue; ctx.globalAlpha = about ? 0.16 : 0.05; ctx.fill(path);
+        ctx.strokeStyle = hue; ctx.globalAlpha = about ? 1 : 0.3; ctx.lineWidth = 2 / transform.k; ctx.stroke(path);
+      }
+      ctx.restore();
+    }
+
+    /* Puts the button for boxing up a paper beside the one being pointed at or selected. */
+    let boxable = null;
+    function placeBoxButton() {
+      const n = !dragged && mode() === 'rings' ? hovered || selected : null;
+      boxable = n && showing(n) && citersOf(n).length ? n : null;
+      boxButton.hidden = !boxable;
+      if (!boxable) return;
+      const [x, y] = transform.apply([n.x, n.y]), half = (n.w / 2) * transform.k, size = 30;
+      const previewLeft = half * 2 < PREVIEW_BELOW && x + half + 14 + Math.min(PREVIEW_W, width * 0.6) + 8 > width;
+      const left = previewLeft ? x + half - 3 : x - half - size + 3; // the side the enlarged copy isn't on
+      boxButton.style.transform = `translate(${Math.max(2, Math.min(width - size - 2, left))}px, ${Math.max(2, Math.min(height - size - 2, y - size / 2))}px)`;
+      const count = citersOf(n).length;
+      boxButton.title = `Box up with the ${count === 1 ? 'paper' : count + ' papers'} citing it`;
+      boxButton.setAttribute('aria-label', `Box up ${shortCite(n)} with the ${count === 1 ? 'paper' : count + ' papers'} citing it`);
+    }
+    boxButton.onclick = () => { if (boxable) boxUp(boxable); };
+    boxButton.onpointerleave = (e) => { if (e.relatedTarget !== canvas) { hovered = null; onHover(null); draw(); } };
 
     function paintRings() {
       ctx.save();
@@ -605,7 +769,8 @@
     /* Short names under the most cited tiles, until the tiles are big enough to read. */
     function paintLabels(focus, on, k, taken) {
       const placed = [...taken];
-      const first = focus ? [focus, ...labelOrder.filter((n) => n !== focus)] : labelOrder;
+      const hubs = liveBoxes().map((b) => b.n), order = hubs.length ? [...hubs, ...labelOrder.filter((n) => !hubs.includes(n))] : labelOrder;
+      const first = focus ? [focus, ...order.filter((n) => n !== focus)] : order;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const n of first) {
         if (placed.length - taken.length >= 10) break;
@@ -677,7 +842,7 @@
       };
 
       const citing = seenLinks.filter((l) => l.target === n).map((l) => l.source).sort((a, b) => b.citations - a.citations);
-      let shown = 0;
+      let shown = 0, joins = [];
       if (withCiting && citing.length) {
         const free = gridAround(main, citing.length);
         const placed = citing.slice(0, free.length).map((p) => {
@@ -693,10 +858,19 @@
         for (const { box } of placed) { c.moveTo(box.x + box.w / 2, box.y + box.h / 2); c.lineTo(main.x + main.w / 2, main.y + main.h / 2); }
         c.stroke(); c.globalAlpha = 1;
         for (const { p, box } of placed) put(p, box);
+        joins = placed.map(({ box }) => [box.x + box.w / 2, box.y + box.h / 2]);
       }
       if (!readable || shown) put(n, main);
       c.strokeStyle = n.isSeed ? theme.seed : theme.ink; c.lineWidth = 3;
       c.strokeRect(main.x - 1.5, main.y - 1.5, main.w + 3, main.h + 3);
+
+      c.fillStyle = theme.ink; c.beginPath();
+      for (const [x, y] of joins) { // arrows from the citing papers to the one they cite
+        const mx = main.x + main.w / 2, my = main.y + main.h / 2, dx = x - mx, dy = y - my, d = Math.hypot(dx, dy) || 1;
+        const t = Math.min((main.w / 2 + 3) / Math.abs(dx || 1e-9), (main.h / 2 + 3) / Math.abs(dy || 1e-9)), px = mx + dx * t, py = my + dy * t, ux = dx / d, uy = dy / d;
+        c.moveTo(px, py); c.lineTo(px + (ux - uy * 0.5) * 11, py + (uy + ux * 0.5) * 11); c.lineTo(px + (ux + uy * 0.5) * 11, py + (uy - ux * 0.5) * 11); c.closePath();
+      }
+      c.fill();
 
       const total = citing.length;
       const text = !total ? 'Not cited by other papers here'
@@ -753,7 +927,8 @@
         if (hit.node !== hovered) { hovered = hit.node; canvas.style.cursor = hovered ? 'pointer' : ''; draw(); }
         onHover(hovered);
       })
-      .on('pointerleave', () => { if (dragged) return; hovered = null; onHover(null); draw(); })
+      .on('pointerleave', (e) => { if (dragged || e.relatedTarget === boxButton) return; // still at the same tile
+        hovered = null; onHover(null); draw(); })
       .on('click', (e) => onSelect(at(e).node));
 
     new ResizeObserver(resize).observe(canvas);

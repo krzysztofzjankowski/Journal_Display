@@ -6,7 +6,7 @@
 <title>Citation map</title>
 <meta name="description" content="Enter a journal article and see a network map of the papers that cite it.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 16 5 6M16 16l11-8M16 16l5 12' stroke='%23537' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23c42a5c'/%3E%3Ccircle cx='5' cy='6' r='3' fill='%23357'/%3E%3Ccircle cx='27' cy='8' r='4' fill='%23357'/%3E%3Ccircle cx='21' cy='28' r='3' fill='%23357'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body class="starting">
 
@@ -70,6 +70,7 @@
       <span class="key" id="layer-key" hidden><i class="mark two"></i>Layer 2<i class="mark three" id="layer-3-mark"></i><span id="layer-3-name">Layer 3</span></span>
     </div>
     <canvas id="tip" hidden aria-hidden="true"></canvas>
+    <button type="button" id="box" hidden><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button>
   </section>
 
   <aside id="panel" aria-label="Papers">
@@ -104,14 +105,15 @@
   </form>
 </dialog>
 
-<script src="vendor/d3.min.js?v=26"></script>
-<script src="js/identify.js?v=26"></script>
-<script src="js/openalex.js?v=26"></script>
-<script src="js/network.js?v=26"></script>
-<script src="js/rings.js?v=26"></script>
-<script src="js/journals.js?v=26"></script>
-<script src="js/tile.js?v=26"></script>
-<script src="js/map.js?v=26"></script>
-<script src="js/app.js?v=26"></script>
+<script src="vendor/d3.min.js?v=27"></script>
+<script src="js/identify.js?v=27"></script>
+<script src="js/openalex.js?v=27"></script>
+<script src="js/network.js?v=27"></script>
+<script src="js/rings.js?v=27"></script>
+<script src="js/journals.js?v=27"></script>
+<script src="js/boxes.js?v=27"></script>
+<script src="js/tile.js?v=27"></script>
+<script src="js/map.js?v=27"></script>
+<script src="js/app.js?v=27"></script>
 </body>
 </html>

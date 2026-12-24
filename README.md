@@ -19,6 +19,8 @@ Each paper is drawn as a small front page: journal, year, title, authors, the fi
   Drag a paper into the **Central Article** circle to put it at the centre too. The papers citing it are loaded and added to the map, with links to it in pink. Drag it back out, or choose **Remove** beside the map, to undo that. You can also use **Add to the centre** in a paper's details. Added articles last until you reload or open another article.
 
   Drag a tile to move it: others make room, and papers linked to it lean the same way. Your layout is kept until you close the tab, including when you switch to the linear view, change layers or reload. **Reset tiles** undoes it. On a touchscreen, tap a tile before dragging it.
+  Point at a tile and press the square button beside it to box it up: the papers citing it move in around it, with a boundary drawn round them, and anything in the way moves aside. You can box up several. A paper citing two of them sits between, inside both boundaries. Dragging the paper a box is built on moves the whole box. **Reset tiles** removes the boxes.
+- Lines have an arrowhead at the paper being cited, so they point from the citing paper to the one it cites.
 - **Linear:** papers are grouped by publication year, with the most cited nearest the middle.
 - The band across the top shows the year: darker is newer. Larger pages are cited more.
 

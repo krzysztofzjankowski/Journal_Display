@@ -139,3 +139,25 @@ test('only shows clusters', () => {
   hideUnclustered(big, 2); // A has two citing it, C only one
   assert.deepEqual(big.nodes.filter((n) => !n.hidden).map((n) => n.id), ['S', 'A', 'B', 'C']);
 });
+
+test('boxes gather citing papers and keep the rest out', () => {
+  const { boxLayout } = require('../js/boxes.js');
+  const nodes = [{ id: 'S', isSeed: true, w: 130, h: 183 }], at = new Map([['S', [0, 0]]]);
+  for (let i = 0; i < 120; i++) { nodes.push({ id: 'P' + i, w: 50 + (i % 40), h: (50 + (i % 40)) * 1.41 }); at.set('P' + i, [300 + (i % 12) * 100, (Math.floor(i / 12) - 5) * 140]); }
+  const ids = (a, b) => Array.from({ length: b - a }, (_, i) => 'P' + (a + i));
+  const boxes = [{ hub: 'P0', ids: ids(20, 35) }, { hub: 'P60', ids: ['P34', ...ids(80, 90)], pins: new Map([['P80', [200, 0]]]) }];
+  const allowed = (n, x, y) => Math.hypot(x, y) > 250;
+  const places = boxLayout(nodes, at, boxes, allowed);
+  assert.equal(places.size, nodes.length);
+  const box = (n, m) => { const [x, y] = places.get(n.id); return [x - n.w / 2 - m, y - n.h / 2 - m, x + n.w / 2 + m, y + n.h / 2 + m]; };
+  const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const inside = new Set(boxes.flatMap((b) => [b.hub, ...b.ids]));
+  for (const a of nodes) {
+    if (!a.isSeed && inside.has(a.id)) assert.ok(allowed(a, ...places.get(a.id)));
+    for (const b of nodes) if (a !== b) assert.ok(!hit(box(a, inside.has(a.id) && !inside.has(b.id) && !b.isSeed ? 20 : 0), box(b, 0)), a.id + ' meets ' + b.id);
+  }
+  const far = (a, b) => Math.hypot(places.get(a)[0] - places.get(b)[0], places.get(a)[1] - places.get(b)[1]);
+  for (const id of ids(20, 34)) assert.ok(far(id, 'P0') < 420);
+  assert.ok(Math.abs(places.get('P80')[0] - places.get('P60')[0] - 200) < 1);
+  assert.ok(far('P34', 'P0') < far('P0', 'P60') && far('P34', 'P60') < far('P0', 'P60'));
+});
