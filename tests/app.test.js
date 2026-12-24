@@ -65,3 +65,20 @@ test('layers', () => {
   assert.deepEqual(net.nodes.map((n) => [n.id, n.layer]), [['S', 0], ['A', 1], ['B', 2], ['C', 3]]);
   assert.deepEqual(net.links.map((l) => l.source + l.target), ['AS', 'BA', 'CB']);
 });
+
+test('rings run from the newest year outwards, without overlaps', () => {
+  const { ringLayout } = require('../js/rings.js');
+  const nodes = [{ id: 'S', isSeed: true, year: 2004, w: 104, h: 147, neighbours: new Set() }];
+  for (let i = 0; i < 260; i++) nodes.push({ id: 'P' + i, year: i % 40 === 0 ? null : 2025 - Math.floor((i * i) / 3400), subject: 's' + (i % 4), w: 50 + (i % 30), h: (50 + (i % 30)) * 1.41, neighbours: new Set(['P' + ((i * 7) % 260)]) });
+  const { places, rings } = ringLayout(nodes, { wide: 1.2 });
+  assert.equal(places.size, nodes.length);
+  assert.equal(rings[0].year, 2025);
+  assert.equal(rings.at(-1).year, null);
+  const radius = (n) => { const [x, y] = places.get(n.id); return Math.hypot(x / 1.2, y * 1.2); };
+  for (const n of nodes) if (!n.isSeed) { const r = rings.find((g) => g.year === n.year); assert.ok(radius(n) > r.inner && radius(n) < r.outer); }
+  for (const a of nodes) for (const b of nodes) if (a !== b) {
+    const [ax, ay] = places.get(a.id), [bx, by] = places.get(b.id);
+    assert.ok(Math.abs(ax - bx) >= (a.w + b.w) / 2 || Math.abs(ay - by) >= (a.h + b.h) / 2, a.id + ' overlaps ' + b.id);
+  }
+  assert.deepEqual([...ringLayout(nodes, { wide: 1.2 }).places], [...places]);
+});

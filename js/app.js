@@ -194,6 +194,8 @@
     fill('subject', 'All subjects', subjects.map(([s, n]) => [s, `${s} (${fmt(n)})`]));
     const loaded = Math.min(state.depth, state.outer.length + 1);
     $('layer-filter').hidden = loaded === 1;
+    $('layer-key').hidden = loaded === 1;
+    $('layer-3-mark').hidden = $('layer-3-name').hidden = loaded < 3;
     fill('layer', 'All layers', d3.range(1, loaded + 1).map((l) => [l, `Layer ${l} (${fmt(papers().filter((p) => p.layer === l).length)})`]));
   }
 

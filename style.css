@@ -10,6 +10,7 @@
   --edge: #9fb2c0; --edge-strong: #6f8798; --action: #1b4f78; --on-action: #fff; --wash: #dfe9f0;
   --seed: #c42a5c; --error: #a51d3d;
   --year-old: #8fb9d6; --year-mid: #3d7fae; --year-new: #0e3557;
+  --layer-2: #b86a00; --layer-3: #7a3fb0;
   --page: #fff; --page-ink: #15212b; --page-soft: #52636f; --page-line: #d3dbe1; --page-edge: #b3c0ca;
 }
 @media (prefers-color-scheme: dark) {
@@ -17,6 +18,7 @@
     --stage: #14202b; --paper: #1b2a37; --ink: #e8eff4; --ink-soft: #a5b7c5; --rule: #34485a;
     --edge: #4d6375; --edge-strong: #6b8397; --action: #a9d2ee; --on-action: #10202d; --wash: #283c4d;
     --seed: #f0648f; --error: #ff9bb0;
+    --layer-2: #c97f12; --layer-3: #9a63d1;
     --page: #e9eef2; --page-line: #c6d0d8; --page-edge: #8c9ba7;
   }
 }
@@ -98,6 +100,8 @@ header > button { margin-left: auto; }
 .legend .key { display: flex; align-items: center; gap: 7px; background: var(--stage); padding: 0 4px; }
 .legend b { font-weight: 500; }
 .dot { width: 11px; height: 15px; background: var(--seed); }
+.mark { width: 10px; height: 10px; border-radius: 50%; background: var(--layer-2); }
+.mark.three { background: var(--layer-3); margin-left: 8px; }
 .ramp { width: 84px; height: 9px; outline: 1px solid var(--edge); background: linear-gradient(90deg in lab, var(--year-old), var(--year-mid), var(--year-new)); }
 #tip { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 

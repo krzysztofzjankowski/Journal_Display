@@ -6,7 +6,7 @@
 <title>Citation map</title>
 <meta name="description" content="Enter a journal article and see a network map of the papers that cite it.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 16 5 6M16 16l11-8M16 16l5 12' stroke='%23537' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23c42a5c'/%3E%3Ccircle cx='5' cy='6' r='3' fill='%23357'/%3E%3Ccircle cx='27' cy='8' r='4' fill='%23357'/%3E%3Ccircle cx='21' cy='28' r='3' fill='%23357'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body class="starting">
 
@@ -31,7 +31,7 @@
   </header>
 
   <section id="stage" aria-label="Map">
-    <canvas id="map" role="img" aria-label="Network map of citing papers. The same papers are listed beside it."></canvas>
+    <canvas id="map" role="img" aria-label="Network map of citing papers, in rings by year with the newest nearest the middle. The same papers are listed beside it."></canvas>
     <div class="tools">
     <div id="controls">
     <fieldset class="layout"><legend class="sr">Arrange by</legend>
@@ -56,6 +56,7 @@
       <span class="key"><i class="dot"></i>Your article</span>
       <span class="key"><b id="year-from"></b><i class="ramp"></i><b id="year-to"></b></span>
       <span class="key">Larger pages are cited more</span>
+      <span class="key" id="layer-key" hidden><i class="mark two"></i>Layer 2<i class="mark three" id="layer-3-mark"></i><span id="layer-3-name">Layer 3</span></span>
     </div>
     <canvas id="tip" hidden aria-hidden="true"></canvas>
   </section>
@@ -92,12 +93,13 @@
   </form>
 </dialog>
 
-<script src="vendor/d3.min.js?v=7"></script>
-<script src="js/identify.js?v=7"></script>
-<script src="js/openalex.js?v=7"></script>
-<script src="js/network.js?v=7"></script>
-<script src="js/tile.js?v=7"></script>
-<script src="js/map.js?v=7"></script>
-<script src="js/app.js?v=7"></script>
+<script src="vendor/d3.min.js?v=8"></script>
+<script src="js/identify.js?v=8"></script>
+<script src="js/openalex.js?v=8"></script>
+<script src="js/network.js?v=8"></script>
+<script src="js/rings.js?v=8"></script>
+<script src="js/tile.js?v=8"></script>
+<script src="js/map.js?v=8"></script>
+<script src="js/app.js?v=8"></script>
 </body>
 </html>
