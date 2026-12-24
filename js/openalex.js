@@ -1,7 +1,7 @@
 /* All network access lives here. Swap this file to use another citation source. */
 (function (root) {
   const API = 'https://api.openalex.org';
-  const FIELDS = 'id,doi,title,publication_year,cited_by_count,type,authorships,primary_location,open_access,referenced_works,primary_topic';
+  const FIELDS = 'id,doi,title,publication_year,cited_by_count,type,authorships,primary_location,open_access,referenced_works,primary_topic,abstract_inverted_index';
   const PAGE = 100;       // the API's maximum page size
   const PAGING_CAP = 10000; // the API's limit for numbered pages
 
@@ -11,6 +11,25 @@
 
   function plain(text) {
     return String(text || '').replace(/<\/?[a-z][^>]*>/gi, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+  }
+
+  /* OpenAlex stores abstracts as { word: [positions] }. */
+  function abstractText(index) {
+    if (!index) return '';
+    const words = [];
+    for (const [word, places] of Object.entries(index)) for (const i of places) words[i] = word;
+    return plain(words.filter(Boolean).join(' ')).replace(/^(abstract|summary|résumé|resumen)\b[\s:.\-–—]*/i, '');
+  }
+
+  const ABBREVIATION = /(?:^|[\s(])(?:[A-Z]|e\.g|i\.e|cf|vs|etc|al|Dr|Mr|Mrs|Ms|Prof|St|No|Vol|pp|ca|approx|Fig|U\.S|U\.K)\.$/;
+  function firstSentence(text) {
+    const end = /[.!?]+["'’”)\]]*(?=\s|$)/g;
+    for (let m; (m = end.exec(text));) {
+      const upTo = text.slice(0, m.index + m[0].length);
+      if (m[0] === '.' && ABBREVIATION.test(upTo)) continue;
+      return upTo;
+    }
+    return text;
   }
 
   function toPaper(w) {
@@ -27,6 +46,7 @@
       venue: (w.primary_location && w.primary_location.source && w.primary_location.source.display_name) || '',
       openUrl: (w.open_access && w.open_access.oa_url) || null,
       subject: (topic && topic.subfield && topic.subfield.display_name) || 'Unclassified',
+      firstSentence: firstSentence(abstractText(w.abstract_inverted_index)),
       references: (w.referenced_works || []).map(shortId),
     };
   }
@@ -114,5 +134,5 @@
   }
 
   root.openalex = { findPaper, searchTitle, citingPapers, LookupError };
-  if (typeof module !== 'undefined') module.exports = { toPaper, plain };
+  if (typeof module !== 'undefined') module.exports = { toPaper, plain, firstSentence };
 })(typeof window !== 'undefined' ? window : globalThis);

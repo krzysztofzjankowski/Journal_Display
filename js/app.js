@@ -6,18 +6,18 @@
   const fmt = (n) => n.toLocaleString('en-GB');
 
   const state = { seed: null, papers: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null };
-  let request = null;
+  let request = null, previewed = null;
 
   const map = createMap($('map'), {
     onSelect: (n) => select(n && n.isSeed ? null : n),
     onHover(n, x, y) {
       const tip = $('tip');
       tip.hidden = !n;
-      if (!n) return;
-      tip.replaceChildren(el('strong', n.title), el('span', byline(n)), el('span', `Cited ${fmt(n.citations)} times`));
+      if (!n) { previewed = null; return; }
+      if (previewed !== n) { map.preview(tip, n, 250); previewed = n; }
       const stage = $('stage').getBoundingClientRect();
-      tip.style.left = Math.max(8, Math.min(x + 16, stage.width - tip.offsetWidth - 8)) + 'px';
-      tip.style.top = (y + tip.offsetHeight + 24 > stage.height ? y - tip.offsetHeight - 12 : y + 16) + 'px';
+      tip.style.left = (x + 24 + tip.offsetWidth > stage.width ? Math.max(8, x - tip.offsetWidth - 20) : x + 20) + 'px';
+      tip.style.top = Math.max(8, Math.min(y + 16, stage.height - tip.offsetHeight - 8)) + 'px';
     },
   });
 
@@ -143,7 +143,9 @@
     if (p.doi) links.append(link('View article', 'https://doi.org/' + encodeURI(p.doi)));
     if (p.openUrl) links.append(link('Free full text', p.openUrl));
     links.append(link('OpenAlex record', 'https://openalex.org/' + p.id));
-    return [el('h2', p.title), el('p', byline(p)), el('p', p.venue, { className: 'venue' }), links];
+    const parts = [el('h2', p.title), el('p', byline(p)), el('p', p.venue, { className: 'venue' })];
+    if (p.firstSentence) parts.push(el('p', p.firstSentence, { className: 'abstract' }));
+    return [...parts, links];
   }
 
   function select(n) {

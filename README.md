@@ -8,9 +8,11 @@ Download the repo and open `index.html` in a browser. There is nothing to instal
 
 ## What the map shows
 
+Each paper is drawn as a small front page: journal, year, title, authors, the first sentence of the abstract and how often it is cited. Point at one to read it, or zoom in. About one paper in five has no abstract in OpenAlex, so its page leaves that part out.
+
 - **Network:** your article is in the centre. Papers that cite each other are pulled together; papers with no links to the others sit on the outer ring.
-- **Timeline:** papers are placed by publication year. Height has no meaning.
-- Darker circles are newer (lighter in dark mode). Larger circles are cited more.
+- **Timeline:** papers are grouped by publication year, with the most cited nearest the middle.
+- The band across the top shows the year: darker is newer. Larger pages are cited more.
 
 It loads the 300 most cited papers first, or the newest if you choose. **Load more papers** adds up to 300 at a time. Links are only drawn between papers already loaded.
 
@@ -27,7 +29,8 @@ OpenAlex allows a limited number of free requests a day. If you reach the limit,
 | `js/identify.js` | Works out what was pasted in |
 | `js/openalex.js` | Fetches citation data; replace this to use another source |
 | `js/network.js` | Works out who cites whom |
-| `js/map.js` | Draws the map |
+| `js/tile.js` | Draws one article as a front page |
+| `js/map.js` | Arranges and draws the map |
 | `js/app.js` | Connects the page to the rest |
 
-Run the tests with `node --test` (Node 20 or later). `vendor/` holds D3 (ISC licence) and the Schibsted Grotesk font (Open Font License).
+Run the tests with `node --test` (Node 20 or later). `vendor/` holds D3 (ISC licence) and the Schibsted Grotesk and Source Serif 4 fonts (Open Font License).

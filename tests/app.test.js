@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { identify } = require('../js/identify.js');
-const { toPaper } = require('../js/openalex.js');
+const { toPaper, firstSentence } = require('../js/openalex.js');
 const { buildNetwork, shortCite, toCsv, surname } = require('../js/network.js');
 
 test('recognises DOIs, links and titles', () => {
@@ -48,4 +48,13 @@ test('names and CSV', () => {
   assert.equal(surname('Ludwig van Beethoven'), 'van Beethoven');
   const csv = toCsv([{ title: '=1+1', authors: ['A, B'], year: 2020, citations: 1, links: 0, venue: 'J "x"' }]);
   assert.match(csv, /'=1\+1,"A, B",2020,"J ""x"""/);
+});
+
+test('first sentence of the abstract', () => {
+  const p = toPaper({ id: 'W3', title: 'T', abstract_inverted_index: { Abstract: [0], Mobility: [1, 4], matters: [2], 'here.': [3], 'ends.': [5] } });
+  assert.equal(p.firstSentence, 'Mobility matters here.');
+  assert.equal(firstSentence('Following Kaufmann et al. (2004), e.g. on motility, we ask why. Then more.'), 'Following Kaufmann et al. (2004), e.g. on motility, we ask why.');
+  assert.equal(firstSentence('Up 3.5 per cent in the U.K. since 2004! Next.'), 'Up 3.5 per cent in the U.K. since 2004!');
+  assert.equal(firstSentence('no full stop'), 'no full stop');
+  assert.equal(toPaper({ id: 'W4', abstract_inverted_index: null }).firstSentence, '');
 });
