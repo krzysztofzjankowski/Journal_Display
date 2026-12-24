@@ -1,7 +1,7 @@
 (function () {
   const { findPaper, searchTitle, citingPapers, nextLayer, sharedCitations, LookupError } = openalex;
   const { buildNetwork, hideUnclustered, shortCite, toCsv } = network;
-  const { networkStats } = stats;
+  const { networkStats, keyDevelopment } = stats;
   const PAGES_PER_LOAD = 3; // 100 papers a page
   const OUTER_LAYER = 150; // most papers shown in each of layers 2 and 3
   const $ = (id) => document.getElementById(id);
@@ -355,12 +355,23 @@
     ]);
   }
 
+  /* The yellow sign in the top bar. */
+  function showKey(found) {
+    $('key-paper').hidden = !found;
+    if (!found) return;
+    const { paper, citers } = found;
+    $('key-title').textContent = paper.title;
+    $('key-paper').title = `${paper.title}\n${byline(paper)}\nCited by ${fmt(citers)} papers here, more than any other. Shown when density is 0.1% or less and a central article has 1,000 or more citing papers.`;
+    $('key-paper').onclick = () => select(paper);
+  }
+
   /* The right-hand column: figures for whatever the map is showing now. */
   function showStats() {
     const s = networkStats(state.net, Math.max(1, state.size));
     const share = (n, of) => (of ? `${fmt(n)} (${Math.round((n / of) * 100)}%)` : fmt(n));
     const decimal = (n, places) => n.toLocaleString('en-GB', { maximumFractionDigits: places, minimumFractionDigits: places });
     showShared(s.citingAllCentres);
+    showKey(keyDevelopment(s, Math.max(...centres().map((c) => c.total))));
     $('stats-scope').textContent = s.papers < s.loaded
       ? `For the ${fmt(s.papers)} of ${fmt(s.loaded)} loaded papers now showing. Central articles aren’t counted.`
       : `For all ${fmt(s.loaded)} papers on the map. Central articles aren’t counted.`;
@@ -370,7 +381,7 @@
       s.centres > 1 && ['Central articles', fmt(s.centres)],
       ['Citations between papers', fmt(s.citations)],
       ['Average citations per paper', decimal(s.average, 1)],
-      ['Density', `${decimal(s.density * 100, 1)}%`, 'Share of all possible pairs of papers that are linked'],
+      ['Density', `${decimal(s.density * 100, s.density < 0.01 ? 2 : 1)}%`, 'Share of all possible pairs of papers that are linked'],
       ['Unlinked papers', share(s.unlinked, s.papers), 'Neither cite nor are cited by others here'],
       ['Years', s.years ? (s.years[0] === s.years[1] ? String(s.years[0]) : s.years.join('–')) : 'None'],
       ['Journals and other sources', fmt(s.journals)],

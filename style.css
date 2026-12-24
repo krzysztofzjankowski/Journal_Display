@@ -75,7 +75,14 @@ input:not([type=radio], [type=range], [type=checkbox]), select { background: var
 #stats { grid-area: 2 / 3; }
 header { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; padding: 10px 20px; background: var(--paper); border-bottom: 1px solid var(--rule); }
 header form { flex: 1; max-width: 640px; }
-header > button { margin-left: auto; }
+header > .open-settings { margin-left: auto; }
+/* Stays yellow with dark lettering in both light and dark modes, like a road sign. */
+#key-paper { flex: 0 1 460px; min-width: 180px; height: 36px; padding: 2px 14px; border: 0; border-radius: 6px; background: #ffd21f; color: #1b1a12; box-shadow: inset 0 0 0 1.5px #1b1a12; line-height: 1.15; text-align: left; }
+#key-paper[hidden] { display: none; }
+#key-paper:hover { background: #ffdf57; }
+#key-paper span, #key-paper strong { display: block; }
+#key-paper span { font-size: 12px; font-weight: 500; }
+#key-paper strong { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home { font-weight: 750; font-size: 18px; letter-spacing: -.01em; color: var(--ink); text-decoration: none; white-space: nowrap; }
 #stage { position: relative; overflow: hidden; }
 #map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
@@ -196,6 +203,7 @@ dialog .actions { margin: 0; }
   #app { height: auto; grid-template: auto max(68dvh, 700px) auto / minmax(0, 1fr); }
   header { flex-wrap: wrap; gap: 10px; padding: 10px 14px; }
   header form { order: 3; flex-basis: 100%; }
+  #key-paper { order: 4; flex-basis: 100%; }
   /* One column: the map, the papers' details, the figures, then the long list. */
   #stage, #stats { grid-area: auto; }
   #panel { display: contents; }

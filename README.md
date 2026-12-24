@@ -37,6 +37,8 @@ Papers from layers 2 and 3 have a coloured dot on the corner. Each paper belongs
 
 ## Showing only well-cited papers
 
+A yellow **Key Development Paper** sign appears in the top bar when the network showing is sparse (density 0.1% or less) and a central article has 1,000 or more citing papers. It names the paper cited most by the others showing; click it to select that paper. Density falls as more papers are loaded, so it often appears only after **Load more papers**.
+
 The column on the right, **Network and Cluster Characteristics**, sums up the papers showing on the map, and changes as you move the sliders. Central articles and citations of them aren't counted. A cluster is a paper cited by at least as many others here as the **Cited by [Minimum] Papers Here** slider says (one, when it's at All), with the papers citing it. **Citations in Common** needs two or more central articles: it shows how many papers cite all of them, as a share of every paper citing any of them and of each one's own total. Unlike the other figures it counts everything OpenAlex lists, not only the papers loaded. The clustering coefficient is the share of pairs of papers linked to the same paper that are also linked to each other.
 
 The **Cited by at least in all literature** slider hides papers cited fewer times than you choose, from 1 up to 1,000 or more. All the way left shows everything. Your article always stays. It uses each paper's total citations in OpenAlex, and applies to the map, the list and the CSV. In the network view, tiles keep their places when others are hidden, unless a whole year goes and the rings close up. The linear view always closes up.

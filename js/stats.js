@@ -50,6 +50,14 @@
     };
   }
 
-  root.stats = { networkStats };
-  if (typeof module !== 'undefined') module.exports = { networkStats };
+  /* In a sparse network around a heavily cited article, the paper cited most by the others showing
+     stands out as a key development. `total` is how many papers cite the central article. The
+     density is rounded as it is on screen, so the sign and the figure always agree. */
+  function keyDevelopment(s, total) {
+    const sparse = Math.round(s.density * 10000) / 100 <= 0.1;
+    return total >= 1000 && sparse && s.top.length ? s.top[0] : null;
+  }
+
+  root.stats = { networkStats, keyDevelopment };
+  if (typeof module !== 'undefined') module.exports = { networkStats, keyDevelopment };
 })(typeof window !== 'undefined' ? window : globalThis);

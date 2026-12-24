@@ -211,3 +211,13 @@ test('figures describe only the papers showing', () => {
   const none = networkStats(net);
   assert.deepEqual([none.papers, none.average, none.density, none.largestGroup, none.years], [0, 0, 0, 0, null]);
 });
+
+test('the key development paper needs a sparse network and 1,000 citing papers', () => {
+  const { keyDevelopment } = require('../js/stats.js');
+  const top = [{ paper: { id: 'A' }, citers: 9 }];
+  assert.equal(keyDevelopment({ density: 0.001, top }, 1000), top[0]);
+  assert.equal(keyDevelopment({ density: 0.0002, top }, 5000), top[0]);
+  assert.equal(keyDevelopment({ density: 0.001, top }, 999), null);
+  assert.equal(keyDevelopment({ density: 0.0011, top }, 5000), null);
+  assert.equal(keyDevelopment({ density: 0, top: [] }, 5000), null);
+});
