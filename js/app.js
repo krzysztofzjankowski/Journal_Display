@@ -1,11 +1,12 @@
 (function () {
-  const { findPaper, searchTitle, citingPapers, LookupError } = openalex;
+  const { findPaper, searchTitle, citingPapers, nextLayer, LookupError } = openalex;
   const { buildNetwork, shortCite, toCsv } = network;
   const PAGES_PER_LOAD = 3; // 100 papers a page
+  const OUTER_LAYER = 150; // most papers shown in each of layers 2 and 3
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => n.toLocaleString('en-GB');
 
-  const state = { seed: null, papers: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null };
+  const state = { seed: null, papers: [], net: null, total: 0, nextPage: null, order: 'cited', selected: null, depth: 1, outer: [] };
   let request = null, previewed = null;
 
   const map = createMap($('map'), {
@@ -44,7 +45,7 @@
   }
   function busy(on) {
     for (const f of document.querySelectorAll('form.lookup')) f.querySelector('button').disabled = on;
-    $('more').disabled = on; $('order').disabled = on;
+    $('more').disabled = on; $('order').disabled = on; $('depth').disabled = on;
   }
 
   /* Runs one lookup at a time; starting another cancels it. */
@@ -98,13 +99,41 @@
     status('Loading citing papers…', 'busy');
     const batch = await citingPapers(seed.id, { order: state.order, from: 1, pages: PAGES_PER_LOAD }, signal);
     if (!batch.total) throw new LookupError(`OpenAlex lists no papers citing “${seed.title}” yet, so there’s nothing to map.`);
-    Object.assign(state, { seed, papers: batch.papers, total: batch.total, nextPage: batch.nextPage });
+    Object.assign(state, { seed, papers: batch.papers, total: batch.total, nextPage: batch.nextPage, outer: [] });
     const hash = '#' + (seed.doi || seed.id);
     if (safeHash() !== hash.slice(1)) history.pushState(null, '', '#' + encodeURI(hash.slice(1)));
     document.title = `${shortCite(seed)}: citation map`;
     document.body.classList.remove('starting');
     $('q').value = seed.doi || seed.title;
     refresh();
+    await deepen(signal);
+  }
+
+  /* Fetches whichever outer layers the slider asks for and we don't have yet. */
+  async function deepen(signal) {
+    try {
+      while (state.outer.length < state.depth - 1) {
+        const layers = [[state.seed], state.papers, ...state.outer];
+        const last = layers.pop();
+        status(`Loading layer ${layers.length + 1}…`, 'busy');
+        state.outer.push(last.length ? await nextLayer(last, layers, { order: state.order, limit: OUTER_LAYER }, signal) : []);
+        refresh();
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') setDepth(state.outer.length + 1);
+      throw e;
+    }
+  }
+
+  const DEPTHS = ['', 'Papers citing your article', 'Plus papers citing those', 'Plus papers citing those in turn'];
+  function setDepth(d) {
+    state.depth = d;
+    $('depth').value = d; showDepth(d);
+  }
+  function showDepth(d) {
+    $('depth-value').textContent = d;
+    $('depth').setAttribute('aria-valuetext', `${d}. ${DEPTHS[d]}`);
+    $('depth-control').title = DEPTHS[d];
   }
 
   function loadMore() {
@@ -112,22 +141,30 @@
       const batch = await citingPapers(state.seed.id, { order: state.order, from: state.nextPage, pages: PAGES_PER_LOAD }, signal);
       state.papers = state.papers.concat(batch.papers);
       state.nextPage = batch.nextPage;
+      state.outer = []; // layer 1 has grown, so the outer layers need finding again
       refresh();
+      await deepen(signal);
     });
   }
 
   function refresh() {
-    state.net = buildNetwork(state.seed, state.papers);
+    state.net = buildNetwork(state.seed, [state.papers, ...state.outer.slice(0, state.depth - 1)]);
     state.selected = null;
     const [from, to] = map.setData(state.net);
     $('year-from').textContent = from; $('year-to').textContent = to;
 
-    const shown = state.net.nodes.length - 1;
+    const sizes = [1, 2, 3].map((l) => state.net.nodes.filter((n) => n.layer === l).length);
+    const shown = sizes[0], loaded = Math.min(state.depth, state.outer.length + 1);
     const linked = state.net.links.filter((l) => !l.spoke).length;
     $('seed').replaceChildren(...card(state.seed));
-    $('count').textContent = shown < state.total
-      ? `Showing ${fmt(shown)} of ${fmt(state.total)} citing papers, with ${fmt(linked)} citations between them.`
-      : `${fmt(shown)} citing papers, with ${fmt(linked)} citations between them.`;
+    const first = shown < state.total ? `Showing ${fmt(shown)} of ${fmt(state.total)} citing papers` : `${fmt(shown)} citing papers`;
+    const which = state.order === 'newest' ? 'newest' : 'most cited';
+    const outer = sizes.slice(1, loaded).map((n, i) => (n ? `Layer ${i + 2} adds the ${fmt(n)} ${which} papers found citing layer ${i + 1}.` : `No papers found for layer ${i + 2}.`));
+    $('count').textContent = loaded === 1
+      ? `${first}, with ${fmt(linked)} citations between them.`
+      : `${first} in layer 1. ${outer.join(' ')} ${fmt(linked)} citations connect them all.`;
+    $('layer-filter').hidden = loaded === 1;
+    $('layer').replaceChildren(el('option', 'All layers', { value: '' }), ...sizes.slice(0, loaded).map((n, i) => el('option', `Layer ${i + 1} (${fmt(n)})`, { value: i + 1 })));
     $('more').hidden = !state.nextPage;
 
     const counts = d3.rollups(papers(), (v) => v.length, (p) => p.subject).sort((a, b) => b[1] - a[1]);
@@ -164,16 +201,16 @@
     const close = el('button', 'Close', { type: 'button' });
     close.onclick = () => select(null);
     const actions = el('p', null, { className: 'actions' }); actions.append(go, close);
-    box.replaceChildren(...card(n), el('p', `Cited ${fmt(n.citations)} times. Linked to ${fmt(n.links)} other ${n.links === 1 ? 'paper' : 'papers'} on this map.`), actions);
+    box.replaceChildren(...card(n), el('p', `${state.net.nodes.some((m) => m.layer > 1) ? `In layer ${n.layer}. ` : ''}Cited ${fmt(n.citations)} times. Linked to ${fmt(n.links)} other ${n.links === 1 ? 'paper' : 'papers'} on this map.`), actions);
     $('panel').scrollTop = 0;
   }
 
   function renderList() {
-    const text = $('filter').value.trim().toLowerCase(), subject = $('subject').value, sort = $('sort').value;
+    const text = $('filter').value.trim().toLowerCase(), subject = $('subject').value, layer = +$('layer').value, sort = $('sort').value;
     const by = { cited: (a, b) => b.citations - a.citations, linked: (a, b) => b.links - a.links || b.citations - a.citations, newest: (a, b) => (b.year || 0) - (a.year || 0) || b.citations - a.citations }[sort];
-    const found = papers().filter((p) => (!subject || p.subject === subject)
+    const found = papers().filter((p) => (!subject || p.subject === subject) && (!layer || p.layer === layer)
       && (!text || [p.title, p.venue, ...p.authors].join(' ').toLowerCase().includes(text))).sort(by);
-    const filtering = !!(text || subject);
+    const filtering = !!(text || subject || layer);
     map.highlight(filtering ? new Set(found.map((p) => p.id)) : null);
     state.visible = found;
     $('matches').textContent = filtering ? `${fmt(found.length)} ${found.length === 1 ? 'match' : 'matches'}, highlighted on the map` : '';
@@ -204,9 +241,16 @@
   $('fit').onclick = () => map.fit();
   $('zoom-in').onclick = () => map.zoomBy(1.4);
   $('zoom-out').onclick = () => map.zoomBy(1 / 1.4);
+  $('depth').oninput = () => showDepth(+$('depth').value);
+  $('depth').onchange = () => {
+    setDepth(+$('depth').value);
+    refresh();
+    if (state.outer.length < state.depth - 1) run('Loading…', deepen);
+  };
+  showDepth(1); $('depth').value = 1;
   $('more').onclick = loadMore;
   $('order').onchange = () => { state.order = $('order').value; run('Loading citing papers…', (s) => open(state.seed, s)); };
-  $('filter').oninput = $('subject').onchange = $('sort').onchange = renderList;
+  $('filter').oninput = $('subject').onchange = $('layer').onchange = $('sort').onchange = renderList;
   $('csv').onclick = () => {
     const url = URL.createObjectURL(new Blob([toCsv(state.visible)], { type: 'text/csv' }));
     el('a', null, { href: url, download: `citing-${shortCite(state.seed).replace(/[^\w]+/g, '-')}.csv` }).click();

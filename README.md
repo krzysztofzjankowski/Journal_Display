@@ -14,6 +14,18 @@ Each paper is drawn as a small front page: journal, year, title, authors, the fi
 - **Timeline:** papers are grouped by publication year, with the most cited nearest the middle.
 - The band across the top shows the year: darker is newer. Larger pages are cited more.
 
+## Layers
+
+The **Layers** slider sets how many citation steps out from your article the map goes.
+
+1. Papers citing your article.
+2. Adds papers citing those.
+3. Adds papers citing layer 2.
+
+Each paper sits in the nearest layer it belongs to, judged by the papers loaded. Citations multiply quickly, so layers 2 and 3 each show up to 150 papers: the most cited, or the newest if you choose. They are found from the papers already on the map, not from every paper that exists.
+
+## How much it loads
+
 It loads the 300 most cited papers first, or the newest if you choose. **Load more papers** adds up to 300 at a time. Links are only drawn between papers already loaded.
 
 ## Where the data comes from

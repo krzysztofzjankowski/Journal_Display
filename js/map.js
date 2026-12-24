@@ -27,7 +27,7 @@
         }
       }
     }
-    force.initialize = (n) => { nodes = n; };
+    force.initialize = (n) => { nodes = n.filter((d) => d.layer < 2); };
     return force;
   }
 
@@ -37,7 +37,7 @@
     let nodes = [], links = [], seed = null, byId = new Map();
     let layout = 'network', selected = null, hovered = null, matches = null;
     let transform = d3.zoomIdentity, width = 0, height = 0, theme = {}, touched = false;
-    let years = [2000, 2020], columns = [], colour = null, labelOrder = [], queued = false;
+    let years = [2000, 2020], columns = [], bands = [], colour = null, labelOrder = [], queued = false;
 
     const sim = d3.forceSimulation().stop().on('tick', () => { if (!touched) fit(false); draw(); });
 
@@ -62,25 +62,30 @@
       sim.nodes(nodes);
       for (const n of nodes) n.fx = n.fy = null;
       if (layout === 'network') {
-        const area = d3.sum(nodes, (n) => (n.w + 16) * (n.h + 16));
+        const core = nodes.filter((n) => n.layer < 2);
+        const deepest = d3.max(nodes, (n) => n.layer);
+        const area = d3.sum(core, (n) => (n.w + 16) * (n.h + 16));
         const reach = Math.sqrt((area * 1.5) / Math.PI);
         // Stretch the cloud to the shape of the window, so tiles use the space.
         const wide = Math.max(0.6, Math.min(1.6, Math.sqrt((width || 1) / (height || 1))));
         const degree = (l) => Math.min(l.source.links, l.target.links) || 1;
+        bands = [{ layer: 1, a: reach * wide + 45, b: reach / wide + 60 }];
+        for (let layer = 2; layer <= deepest; layer++) bands.push(placeRing(layer, bands[bands.length - 1]));
         seed.fx = 0; seed.fy = 0;
         const ring = (k) => {
           for (const n of nodes) {
             if (n.isSeed) continue;
+            if (n.layer > 1) { n.x += (n.tx - n.x) * 0.12; n.y += (n.ty - n.y) * 0.12; n.vx = n.vy = 0; continue; }
             const ex = n.x / wide, ey = n.y * wide, r = Math.hypot(ex, ey) || 1;
-            const aim = n.links ? Math.min(r, reach * 0.72) : reach * 0.96;
+            const aim = n.links ? Math.min(r, reach * (deepest > 1 ? 0.92 : 0.72)) : reach * 0.96;
             const pull = ((aim - r) / r) * (n.links ? 0.3 : 0.25) * k;
             n.vx += n.x * pull; n.vy += n.y * pull;
           }
         };
-        sim.force('link', d3.forceLink(links.filter((l) => !l.spoke)).id((d) => d.id).distance(95).strength((l) => 0.45 / degree(l)))
-          .force('charge', d3.forceManyBody().strength((d) => (d.isSeed ? -900 : -160)).distanceMax(700))
+        sim.force('link', d3.forceLink(links.filter((l) => !l.spoke && l.source.layer < 2 && l.target.layer < 2)).id((d) => d.id).distance(95).strength((l) => 0.45 / degree(l)))
+          .force('charge', d3.forceManyBody().strength((d) => (d.isSeed ? -900 : d.layer > 1 ? 0 : -160)).distanceMax(700))
           .force('x', d3.forceX(0).strength(0.03)).force('y', d3.forceY(0).strength(0.04))
-          .force('ring', ring).force('separate', separate(11));
+          .force('separate', separate(11)).force('ring', ring);
       } else {
         placeByYear();
         sim.force('link', null).force('charge', null).force('ring', null).force('separate', null)
@@ -88,6 +93,42 @@
       }
       sim.alpha(1);
       if (calm.matches) { sim.stop(); for (let i = 0; i < 300; i++) sim.tick(); if (!touched) fit(false); draw(); } else sim.restart();
+    }
+
+    /* Sets places for an outer layer: rows of evenly spaced tiles around the layer inside it,
+       in the order that keeps each paper as near as possible to the ones it cites. */
+    function placeRing(layer, inside) {
+      const list = nodes.filter((n) => n.layer === layer);
+      const at = (n) => (n.layer > 1 ? [n.tx, n.ty] : [n.x || 0, n.y || 0]);
+      for (const n of list) {
+        const cited = n.references.map((r) => byId.get(r)).filter((r) => r && r.layer < layer && r.layer > 0);
+        n.angle = cited.length ? Math.atan2(d3.sum(cited, (c) => at(c)[1]) * inside.a, d3.sum(cited, (c) => at(c)[0]) * inside.b) : 0;
+      }
+      list.sort((p, q) => p.angle - q.angle);
+      const w = d3.max(list, (n) => n.w) || 60, h = (w * PAGE_H) / PAGE_W, step = h + 14;
+      const rows = [];
+      let room = 0;
+      for (let d = 30 + h / 2; room < list.length; d += step) {
+        // Tiles need more room where the ring runs vertically than where it runs flat.
+        const a = inside.a + d, b = inside.b + d, sums = [0];
+        for (let i = 0; i < 720; i++) {
+          const t = ((i + 0.5) / 720) * 2 * Math.PI - Math.PI;
+          sums.push(sums[i] + ((Math.abs(a * Math.sin(t)) / (w + 12) + Math.abs(b * Math.cos(t)) / (h + 12)) * 2 * Math.PI) / 720);
+        }
+        rows.push({ a, b, sums, room: Math.floor(sums[720]), list: [] });
+        room += rows[rows.length - 1].room;
+      }
+      // Deal papers out across the rows in proportion to their room.
+      for (const n of list) d3.least(rows, (r) => (r.list.length + 1) / r.room).list.push(n);
+      for (const r of rows) {
+        const angles = r.list.map((_, i) => d3.bisectLeft(r.sums, ((i + 0.5) / r.list.length) * r.sums[720]) / 720 * 2 * Math.PI - Math.PI);
+        r.list.forEach((n, i) => {
+          n.tx = r.a * Math.cos(angles[i]); n.ty = r.b * Math.sin(angles[i]);
+          if (n.x == null) { n.x = n.tx * 0.9; n.y = n.ty * 0.9; }
+        });
+      }
+      const depth = 30 + rows.length * step;
+      return { layer, a: inside.a + depth, b: inside.b + depth };
     }
 
     /* One block of tiles per year, the most cited nearest the middle. Papers with no date go last. */
@@ -100,7 +141,7 @@
           const across = Math.min(perRow, list.length);
           const w = across * cell;
           const rows = Math.ceil(list.length / across);
-          tallest = Math.max(tallest, rows * 85);
+          tallest = Math.max(tallest, rows * 98);
           const col = { year, list, across, x: x + w / 2, w };
           x += w + gutter;
           return col;
@@ -130,7 +171,7 @@
       ({ nodes, byId } = net);
       seed = nodes.find((n) => n.isSeed);
       for (const n of nodes) {
-        n.w = n.isSeed ? 104 : 46 + Math.min(38, Math.sqrt(n.citations) * 1.05);
+        n.w = n.isSeed ? (net.nodes.some((m) => m.layer > 1) ? 130 : 104) : 46 + Math.min(38, Math.sqrt(n.citations) * 1.05);
         n.h = (n.w * PAGE_H) / PAGE_W;
         const o = old.get(n.id);
         if (o && o.x != null) { n.x = o.x; n.y = o.y; } else { delete n.x; delete n.y; }
@@ -149,7 +190,7 @@
       if (!nodes.length || nodes[0].x == null || !width) return;
       const x0 = d3.min(nodes, (n) => n.x - n.w / 2), x1 = d3.max(nodes, (n) => n.x + n.w / 2);
       const y0 = d3.min(nodes, (n) => n.y - n.h / 2), y1 = d3.max(nodes, (n) => n.y + n.h / 2);
-      const top = 62, bottom = 66, side = 24;
+      const top = width < 620 ? 118 : 72, bottom = 66, side = 24;
       const k = Math.min(2, (width - side * 2) / (x1 - x0 || 1), (height - top - bottom) / (y1 - y0 || 1));
       const t = d3.zoomIdentity.translate(width / 2, top + (height - top - bottom) / 2).scale(k).translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
       const s = d3.select(canvas);
@@ -171,7 +212,7 @@
       const focus = hovered || selected;
       const on = (n) => (matches && !n.isSeed && !matches.has(n.id) ? false : !focus || n === focus || focus.neighbours.has(n.id));
 
-      if (layout === 'timeline') paintYears();
+      if (layout === 'timeline') paintYears(); else if (bands.length > 1) paintRings();
 
       ctx.save();
       ctx.translate(transform.x, transform.y); ctx.scale(k, k);
@@ -183,7 +224,10 @@
       };
       const dim = focus || matches ? 0.3 : 1;
       stroke(links.filter((l) => l.spoke), theme.edge, 0.35 * dim, 0.7);
-      stroke(links.filter((l) => !l.spoke), theme['edge-strong'], (links.length > 1500 ? 0.45 : 0.8) * dim, 1.1);
+      const between = links.filter((l) => !l.spoke);
+      // The more lines there are, the fainter each one is.
+      const faint = Math.min(0.8, 14 / Math.sqrt(between.length || 1)) * (layout === 'timeline' ? 0.55 : 1);
+      stroke(between, theme['edge-strong'], faint * dim, 1.1);
 
       const [vx0, vy0] = transform.invert([0, 0]), [vx1, vy1] = transform.invert([width, height]);
       const tile = (n, alpha) => {
@@ -207,6 +251,30 @@
       if (focus) tile(focus, 1);
       ctx.restore();
       paintLabels(focus, on, k);
+      if (layout === 'network' && bands.length > 1) paintRingNames();
+    }
+
+    function paintRings() {
+      ctx.save();
+      ctx.translate(transform.x, transform.y); ctx.scale(transform.k, transform.k);
+      for (const b of [...bands].reverse()) {
+        ctx.beginPath(); ctx.ellipse(0, 0, b.a, b.b, 0, 0, 7);
+        ctx.fillStyle = theme.stage; ctx.fill();
+        if (b.layer % 2) { ctx.globalAlpha = 0.2; ctx.fillStyle = theme.edge; ctx.fill(); ctx.globalAlpha = 1; }
+        ctx.strokeStyle = theme.edge; ctx.lineWidth = 1 / transform.k; ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function paintRingNames() {
+      ctx.font = '700 12px "Schibsted Grotesk", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const b of bands) {
+        const [x, y] = transform.apply([0, -b.b]);
+        const text = `Layer ${b.layer}`, w = ctx.measureText(text).width + 14;
+        ctx.fillStyle = theme.stage; ctx.strokeStyle = theme['edge-strong']; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect(x - w / 2, y - 10, w, 20, 3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = theme.ink; ctx.fillText(text, x, y + 0.5);
+      }
     }
 
     function paintYears() {

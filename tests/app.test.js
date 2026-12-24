@@ -38,7 +38,7 @@ test('copes with sparse records', () => {
 
 test('links citing papers to the article and to each other', () => {
   const p = (id, references) => ({ id, references, citations: 1, authors: [], title: id });
-  const net = buildNetwork(p('S', ['X']), [p('A', ['S']), p('B', ['S', 'A', 'Z', 'A']), p('A', ['S'])]);
+  const net = buildNetwork(p('S', ['X']), [[p('A', ['S']), p('B', ['S', 'A', 'Z', 'A']), p('A', ['S'])]]);
   assert.equal(net.nodes.length, 3);
   assert.deepEqual(net.links.map((l) => [l.source, l.target, l.spoke]), [['A', 'S', true], ['B', 'S', true], ['B', 'A', false]]);
   assert.equal(net.byId.get('A').links, 1);
@@ -57,4 +57,11 @@ test('first sentence of the abstract', () => {
   assert.equal(firstSentence('Up 3.5 per cent in the U.K. since 2004! Next.'), 'Up 3.5 per cent in the U.K. since 2004!');
   assert.equal(firstSentence('no full stop'), 'no full stop');
   assert.equal(toPaper({ id: 'W4', abstract_inverted_index: null }).firstSentence, '');
+});
+
+test('layers', () => {
+  const p = (id, references) => ({ id, references, citations: 1, authors: [], title: id });
+  const net = buildNetwork(p('S', []), [[p('A', ['S'])], [p('B', ['A']), p('A', ['S'])], [p('C', ['B'])]]);
+  assert.deepEqual(net.nodes.map((n) => [n.id, n.layer]), [['S', 0], ['A', 1], ['B', 2], ['C', 3]]);
+  assert.deepEqual(net.links.map((l) => l.source + l.target), ['AS', 'BA', 'CB']);
 });

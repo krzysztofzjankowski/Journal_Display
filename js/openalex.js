@@ -133,6 +133,27 @@
     };
   }
 
-  root.openalex = { findPaper, searchTitle, citingPapers, LookupError };
+  /* The next layer out: papers citing any of `papers`, leaving out those that cite anything nearer.
+     `nearer` is a list of layers, starting with the article itself. */
+  async function nextLayer(papers, nearer, { order, limit }, signal) {
+    const sort = order === 'newest' ? 'publication_date:desc' : 'cited_by_count:desc';
+    const seed = nearer[0][0];
+    const known = new Set([...nearer.flat(), ...papers].map((p) => p.id));
+    const tooNear = new Set(nearer.flat().map((p) => p.id));
+    const batches = [];
+    for (let i = 0; i < papers.length; i += 50) batches.push(papers.slice(i, i + 50));
+    const found = new Map();
+    await Promise.all(batches.map(async (batch) => {
+      const filter = `cites:${batch.map((p) => p.id).join('|')},cites:!${seed.id}`;
+      const data = await get('/works', { filter, sort, per_page: PAGE, select: FIELDS }, signal);
+      for (const p of data.results.map(toPaper)) {
+        if (!known.has(p.id) && !p.references.some((r) => tooNear.has(r))) found.set(p.id, p);
+      }
+    }));
+    const rank = order === 'newest' ? (a, b) => (b.year || 0) - (a.year || 0) || b.citations - a.citations : (a, b) => b.citations - a.citations;
+    return [...found.values()].sort(rank).slice(0, limit);
+  }
+
+  root.openalex = { findPaper, searchTitle, citingPapers, nextLayer, LookupError };
   if (typeof module !== 'undefined') module.exports = { toPaper, plain, firstSentence };
 })(typeof window !== 'undefined' ? window : globalThis);
