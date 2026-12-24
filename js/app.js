@@ -243,7 +243,7 @@
   function showLimits() {
     const n = state.least;
     $('least-value').textContent = !n ? 'All' : n >= 1000 ? '1,000+' : fmt(n);
-    $('least').setAttribute('aria-valuetext', n ? `Cited at least ${fmt(n)} times` : 'All papers');
+    $('least').setAttribute('aria-valuetext', n ? `Cited by at least ${fmt(n)}` : 'All papers');
 
     const last = state.years.length - 1, low = +$('year-low').value, high = +$('year-high').value;
     const from = state.years[low], to = state.years[high];
@@ -258,7 +258,7 @@
     if (note.hidden) return;
     const rules = [];
     if (limited) rules.push(from === to ? `from ${from}` : `from ${from} to ${to}`);
-    if (n) rules.push(`cited at least ${fmt(n)} ${n === 1 ? 'time' : 'times'}`);
+    if (n) rules.push(`cited by at least ${fmt(n)} ${n === 1 ? 'other' : 'others'}`);
     const undated = limited ? state.net.nodes.filter((p) => !p.isSeed && !p.year).length : 0;
     note.textContent = `${fmt(papers().length)} of the ${fmt(state.net.nodes.filter((p) => !p.isSeed).length)} loaded papers are ${rules.join(' and ')}. The rest are hidden${undated ? `, including ${fmt(undated)} with no date` : ''}.`;
   }
