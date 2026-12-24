@@ -106,7 +106,7 @@
 
     function readTheme() {
       const css = getComputedStyle(document.documentElement);
-      for (const k of ['stage', 'ink', 'ink-soft', 'edge', 'edge-strong', 'seed', 'year-old', 'year-mid', 'year-new', 'page', 'page-ink', 'page-soft', 'page-line', 'page-edge', 'layer-2', 'layer-3']) theme[k] = css.getPropertyValue('--' + k).trim();
+      for (const k of ['stage', 'ink', 'ink-soft', 'edge', 'edge-strong', 'seed', 'year-old', 'year-mid', 'year-new', 'page', 'page-ink', 'page-soft', 'page-line', 'page-edge']) theme[k] = css.getPropertyValue('--' + k).trim();
       colour = d3.scaleSequential(years, d3.piecewise(d3.interpolateLab, [theme['year-old'], theme['year-mid'], theme['year-new']])).clamp(true);
     }
     const band = (n) => (n.isSeed ? theme.seed : n.year ? colour(n.year) : theme['page-line']);
@@ -476,16 +476,6 @@
           const o = 2.5 / (s * k);
           ctx.strokeStyle = n === selected ? theme.ink : theme.seed; ctx.lineWidth = o;
           ctx.strokeRect(-o / 2, -o / 2, PAGE_W + o, PAGE_H + o);
-        }
-        if (n.layer > 1) { // a dot on the corner marks papers further from the article than one citation
-          const px = Math.max(2.6, Math.min(9, n.w * k * 0.13)), r = px / (s * k);
-          ctx.beginPath(); ctx.arc(PAGE_W - r * 0.5, r * 0.5, r, 0, 7);
-          ctx.fillStyle = theme['layer-' + n.layer]; ctx.fill();
-          ctx.strokeStyle = theme.stage; ctx.lineWidth = 1 / (s * k); ctx.stroke();
-          if (px >= 7) {
-            ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.font = `700 ${r * 1.35}px "Schibsted Grotesk", sans-serif`; ctx.fillText(n.layer, PAGE_W - r * 0.5, r * 0.55);
-          }
         }
         ctx.restore();
       };

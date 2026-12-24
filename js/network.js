@@ -1,13 +1,10 @@
 /* Pure data: works out who cites whom among the loaded papers. No drawing here. */
 (function (root) {
-  /* `layers` is a list of lists: papers citing the article, papers citing those, and so on.
-     `added` holds any other articles put at the centre with it. */
-  function buildNetwork(seed, layers, added = []) {
-    const byId = new Map([[seed.id, { ...seed, isSeed: true, layer: 0 }]]);
-    for (const p of added) if (!byId.has(p.id)) byId.set(p.id, { ...p, isSeed: true, layer: 0 });
-    layers.forEach((papers, i) => {
-      for (const p of papers) if (!byId.has(p.id)) byId.set(p.id, { ...p, isSeed: false, layer: i + 1 });
-    });
+  /* `papers` are those citing the article. `added` holds any other articles put at the centre with it. */
+  function buildNetwork(seed, papers, added = []) {
+    const byId = new Map([[seed.id, { ...seed, isSeed: true }]]);
+    for (const p of added) if (!byId.has(p.id)) byId.set(p.id, { ...p, isSeed: true });
+    for (const p of papers) if (!byId.has(p.id)) byId.set(p.id, { ...p, isSeed: false });
 
     const nodes = [...byId.values()];
     const links = [];
@@ -62,8 +59,8 @@
       if (/^[=+\-@\t]/.test(s)) s = "'" + s; // stop spreadsheets running it as a formula
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const rows = [['Title', 'Authors', 'Year', 'Publication', 'Subject', 'Times cited', 'Layer', 'Links to other papers on map', 'DOI', 'OpenAlex ID']];
-    for (const p of papers) rows.push([p.title, p.authors.join('; '), p.year, p.venue, p.subject, p.citations, p.layer, p.links, p.doi, p.id]);
+    const rows = [['Title', 'Authors', 'Year', 'Publication', 'Subject', 'Times cited', 'Links to other papers on map', 'DOI', 'OpenAlex ID']];
+    for (const p of papers) rows.push([p.title, p.authors.join('; '), p.year, p.venue, p.subject, p.citations, p.links, p.doi, p.id]);
     return '\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
   }
 

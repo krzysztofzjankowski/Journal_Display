@@ -6,7 +6,7 @@
 <title>Citation map</title>
 <meta name="description" content="Enter a journal article and see a network map of the papers that cite it.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 16 5 6M16 16l11-8M16 16l5 12' stroke='%23537' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23c42a5c'/%3E%3Ccircle cx='5' cy='6' r='3' fill='%23357'/%3E%3Ccircle cx='27' cy='8' r='4' fill='%23357'/%3E%3Ccircle cx='21' cy='28' r='3' fill='%23357'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body class="starting">
 
@@ -38,11 +38,6 @@
       <label><input type="radio" name="layout" value="network" checked><span>Network</span></label>
       <label><input type="radio" name="layout" value="timeline"><span>Linear</span></label>
     </fieldset>
-    <div class="depth" id="depth-control">
-      <label for="depth">Layers</label>
-      <span class="track"><input type="range" id="depth" min="1" max="3" step="1" value="1"><span class="stops" aria-hidden="true"><i>1</i><i>2</i><i>3</i></span></span>
-      <output id="depth-value" for="depth" class="sr">1</output>
-    </div>
     <div class="least" title="Hide papers cited fewer times than this">
       <label for="least">Cited by at least in all literature</label>
       <input type="range" id="least" min="0" max="26" step="1" value="0">
@@ -67,7 +62,6 @@
       <span class="key"><i class="dot"></i>Central article</span>
       <span class="key"><b id="year-from"></b><i class="ramp"></i><b id="year-to"></b></span>
       <span class="key">Larger pages are cited more</span>
-      <span class="key" id="layer-key" hidden><i class="mark two"></i>Layer 2<i class="mark three" id="layer-3-mark"></i><span id="layer-3-name">Layer 3</span></span>
     </div>
     <canvas id="tip" hidden aria-hidden="true"></canvas>
   </section>
@@ -86,7 +80,6 @@
         <label class="wide"><span>Filter by title, author or journal</span><input id="filter" type="search"></label>
         <label><span>Subject</span><select id="subject"></select></label>
         <label><span>Sort</span><select id="sort"><option value="cited">Most cited</option><option value="linked">Most linked</option><option value="newest">Newest</option></select></label>
-        <label id="layer-filter" class="wide" hidden><span>Layer</span><select id="layer"></select></label>
       </div>
       <p class="listhead"><span id="matches" role="status"></span><button type="button" id="csv">Download CSV</button></p>
       <ul id="list"></ul>
@@ -104,14 +97,14 @@
   </form>
 </dialog>
 
-<script src="vendor/d3.min.js?v=23"></script>
-<script src="js/identify.js?v=23"></script>
-<script src="js/openalex.js?v=23"></script>
-<script src="js/network.js?v=23"></script>
-<script src="js/rings.js?v=23"></script>
-<script src="js/journals.js?v=23"></script>
-<script src="js/tile.js?v=23"></script>
-<script src="js/map.js?v=23"></script>
-<script src="js/app.js?v=23"></script>
+<script src="vendor/d3.min.js?v=24"></script>
+<script src="js/identify.js?v=24"></script>
+<script src="js/openalex.js?v=24"></script>
+<script src="js/network.js?v=24"></script>
+<script src="js/rings.js?v=24"></script>
+<script src="js/journals.js?v=24"></script>
+<script src="js/tile.js?v=24"></script>
+<script src="js/map.js?v=24"></script>
+<script src="js/app.js?v=24"></script>
 </body>
 </html>
