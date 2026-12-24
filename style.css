@@ -79,8 +79,8 @@ header > button { margin-left: auto; }
 .tools { position: absolute; top: 14px; left: 16px; right: 16px; pointer-events: none; }
 /* Rows wrap around a space kept for the zoom buttons, so only the top row is shortened. */
 #controls { margin-bottom: -8px; }
-#controls::before { content: ""; float: right; width: 132px; height: 38px; }
-#stage:has(#reset:not([hidden])) #controls::before { height: 80px; }
+#controls::before { content: ""; float: right; width: 176px; height: 122px; }
+#stage:has(#spread[hidden]) #controls::before { width: 132px; height: 80px; }
 #controls > * { display: inline-flex; vertical-align: top; margin: 0 6px 8px 0; pointer-events: auto; }
 #controls > [hidden] { display: none; }
 #stage .status { width: fit-content; max-width: 420px; margin-top: 8px; padding: 8px 12px; background: var(--paper); border-left: 4px solid var(--action); }
@@ -118,7 +118,8 @@ header > button { margin-left: auto; }
 .stops { display: flex; justify-content: space-between; padding: 0 5px; font-size: 11px; line-height: 12px; }
 .stops i { font-style: normal; }
 .zoom { position: absolute; top: 14px; right: 16px; display: flex; gap: 4px; }
-.zoom #reset { position: absolute; top: 42px; right: 0; white-space: nowrap; }
+.zoom #reset, .zoom #spread { position: absolute; top: 42px; right: 0; white-space: nowrap; }
+.zoom #spread { top: 84px; }
 .zoom button { background: var(--paper); min-width: 36px; }
 .legend { position: absolute; left: 16px; bottom: 34px; display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; color: var(--ink-soft); pointer-events: none; }
 .legend .key { display: flex; align-items: center; gap: 7px; background: var(--stage); padding: 0 4px; }
@@ -169,7 +170,7 @@ dialog .actions { margin: 0; }
   #controls > * { max-width: 100%; }
   .least label { white-space: normal; line-height: 1.15; }
   .least output { flex: none; }
-  #app { height: auto; grid-template: auto 68dvh auto / minmax(0, 1fr); }
+  #app { height: auto; grid-template: auto max(68dvh, 700px) auto / minmax(0, 1fr); }
   header { flex-wrap: wrap; gap: 10px; padding: 10px 14px; }
   header form { order: 3; flex-basis: 100%; }
   #panel { border-left: 0; border-top: 1px solid var(--rule); overflow: visible; }

@@ -57,11 +57,12 @@
        `arranged` means the person has moved something; `moved` holds the papers they moved.
        `mids` is how far out each year's ring was when its papers were last placed, and `angles`
        the direction each paper takes when every year is showing. `boxes` holds the papers boxed up
-       with the ones citing them. */
+       with the ones citing them. `spread` means the papers showing have been spread out to fill the
+       map, leaving no places for hidden ones. */
     const records = new Map();
     let rec = null;
     const storeKey = (id) => 'citation-map-sized:' + id;
-    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null, centres: '', boxes: [] });
+    const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null, centres: '', boxes: [], spread: false });
 
     const recordKey = () => seed.id + (grouped ? ':journals' : '');
     const mode = () => (layout === 'timeline' ? 'timeline' : grouped ? 'journals' : 'rings');
@@ -71,7 +72,7 @@
         const r = blank();
         try {
           const kept = JSON.parse(sessionStorage.getItem(storeKey(id)));
-          if (kept) Object.assign(r, { arranged: true, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, centres: kept.centres || '', boxes: (kept.boxes || []).map(([hub, pins]) => ({ hub, pins: new Map(pins) })), blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
+          if (kept) Object.assign(r, { arranged: true, spread: !!kept.spread, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, centres: kept.centres || '', boxes: (kept.boxes || []).map(([hub, pins]) => ({ hub, pins: new Map(pins) })), blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
         } catch { /* storage blocked or unreadable: start fresh */ }
         records.set(id, r);
       }
@@ -81,21 +82,21 @@
     /* The network's rings are only for years with a paper showing. Papers from other years are out
        of the layout until their year comes back. */
     const yearOf = (n) => n.year || null;
-    let ringYears = new Set();
+    let ringYears = new Set(), laid = new Set(); // laid: the papers given places last time
     const yearsShowing = () => new Set(nodes.filter((n) => !n.hidden && !n.isSeed).map(yearOf));
-    const inLayout = (n) => mode() !== 'rings' || n.isSeed || ringYears.has(yearOf(n));
+    const inLayout = (n) => mode() !== 'rings' || n.isSeed || (ringYears.has(yearOf(n)) && !(rec.spread && n.hidden && !rec.places.has(n.id)));
 
     /* Notes the current places, or where tiles are heading if they're on their way. */
     function remember() {
       if (!rec || layout !== 'network' || !nodes.length || nodes[0].x == null) return;
       for (const n of nodes) {
         if (n === visitor) continue; // its new place isn't settled yet
-        if (!inLayout(n)) continue; // keeps the place it had when its year was last showing
+        if (!inLayout(n) || (rec.spread && !laid.has(n.id) && !rec.places.has(n.id))) continue; // keeps the place it had when its year was last showing
         const [x, y] = gliding ? n.goal : [n.x, n.y];
         rec.places.set(n.id, [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
       }
       if (!rec.arranged) return;
-      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ wide: rec.wide, rings: rec.rings, centre: rec.centre, centres: rec.centres, boxes: rec.boxes.map((b) => [b.hub, [...b.pins]]), blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
+      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ spread: rec.spread, wide: rec.wide, rings: rec.rings, centre: rec.centre, centres: rec.centres, boxes: rec.boxes.map((b) => [b.hub, [...b.pins]]), blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
     }
 
     const sim = d3.forceSimulation().stop().on('tick', draw).on('end', finish);
@@ -167,6 +168,7 @@
       rec.centres = centresNow();
       ringYears = yearsShowing();
       const placed = nodes.filter(inLayout);
+      laid = new Set(placed.map((n) => n.id));
       for (const n of nodes) { // papers left out wait, hidden, wherever they are
         if (inLayout(n)) continue;
         if (n.x == null) n.x = n.y = 0;
@@ -191,7 +193,7 @@
         // With some years left out, papers still take roughly the direction they have on the full map.
         if (!rec.arranged && !all && !(rec.angles && nodes.every((n) => n.isSeed || rec.angles.has(n.id)))) rec.angles = anglesOf(ringLayout(nodes, { wide }).places);
         const known = rec.arranged ? anglesOf(rec.places) : all ? null : rec.angles;
-        ({ places, rings: rec.rings, centre: rec.centre } = ringLayout(placed, { wide, known }));
+        ({ places, rings: rec.rings, centre: rec.centre } = ringLayout(placed, { wide, known, even: rec.spread, last: new Set(rec.spread ? liveBoxes().flatMap((b) => b.ids) : []) }));
         if (all && !rec.arranged) rec.angles = anglesOf(places);
         rec.mids = new Map([...before.mids, ...rec.rings.map((r) => [r.year, r.mid])]);
       }
@@ -447,6 +449,12 @@
         }
       }
       if (!settled) return draw();
+      if (mode() === 'rings' && rec.spread && seen.some((n) => !n.isSeed && !rec.places.has(n.id))) {
+        // Papers left out when the rest were spread are back, so everything makes space for them.
+        if (gliding) finish(); else remember();
+        touched = false; tidied = new Set(seen);
+        return applyForces();
+      }
       const back = new Set(seen.filter((n) => !tidied.has(n))), changed = back.size || seen.length !== tidied.size;
       tidied = new Set(seen);
       if (layout === 'timeline') return applyForces();
@@ -957,6 +965,18 @@
       setData, fit: () => { touched = false; fit(true); },
       setLayout(l) { if (l !== layout) switchTo(() => { layout = l; }); },
       setGrouped(on) { if (on !== grouped) switchTo(() => { grouped = on; }); },
+      /* Spreads the papers showing around the whole circle, closing the gaps hidden ones left. */
+      spread() {
+        if (mode() !== 'rings' || !seed) return;
+        if (gliding) finish(); else { sim.stop(); remember(); }
+        rec.spread = rec.arranged = true;
+        rec.moved.clear();
+        for (const n of nodes) if (n.hidden) rec.places.delete(n.id);
+        rec.rings = []; // so the layout is worked out afresh
+        views = {}; touched = false; onArrange(true);
+        tidied = new Set(seen);
+        applyForces();
+      },
       reset() {
         try { sessionStorage.removeItem(storeKey(recordKey())); } catch { /* storage blocked */ }
         records.set(recordKey(), blank());

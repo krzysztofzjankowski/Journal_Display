@@ -14,7 +14,7 @@
     onCentre: (n, joins) => (joins ? addCentre(n) : removeCentre(n.id)),
     topSpace: () => $('controls').offsetHeight,
     boxButton: $('box'),
-    onArrange: (moved) => { $('reset').hidden = !moved; },
+    onArrange: (moved) => { $('reset').disabled = !moved; },
     onHover(n) {
       if (n === previewed) return;
       previewed = n;
@@ -394,12 +394,15 @@
   for (const b of document.querySelectorAll('[data-example]')) b.onclick = () => { $('start-q').value = b.dataset.example; lookUp(b.dataset.example); };
   for (const r of document.querySelectorAll('[name=layout]')) r.onchange = () => {
     $('group-control').hidden = r.value !== 'network'; // grouping only applies to the network
+    showSpread();
     map.setLayout(r.value);
   };
+  const showSpread = () => { $('spread').hidden = $('group-control').hidden || $('group').checked; }; // only for the rings
   $('group').checked = false;
-  $('group').onchange = () => map.setGrouped($('group').checked);
+  $('group').onchange = () => { showSpread(); map.setGrouped($('group').checked); };
   $('fit').onclick = () => map.fit();
   $('reset').onclick = () => map.reset();
+  $('spread').onclick = () => map.spread();
   $('zoom-in').onclick = () => map.zoomBy(1.4);
   $('zoom-out').onclick = () => map.zoomBy(1 / 1.4);
   $('depth').oninput = () => showDepth(+$('depth').value);

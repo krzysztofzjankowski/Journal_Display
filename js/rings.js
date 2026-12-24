@@ -32,7 +32,22 @@
     return at;
   }
 
-  function ringLayout(nodes, { wide = 1, gap = 9, known = null } = {}) {
+  /* Spaces each year's papers evenly the whole way round, in the order they're already in. */
+  function evenly(papers, at, year) {
+    const years = new Map();
+    for (const n of papers) { if (!years.has(year(n))) years.set(year(n), []); years.get(year(n)).push(n); }
+    for (const list of years.values()) {
+      list.sort((a, b) => at.get(a.id) - at.get(b.id));
+      let x = 0, y = 0; // how far round to start, so tiles turn as little as possible
+      list.forEach((n, i) => { const off = at.get(n.id) - (i / list.length) * TAU; x += Math.cos(off); y += Math.sin(off); });
+      const start = Math.atan2(y, x);
+      list.forEach((n, i) => at.set(n.id, turn(start + (i / list.length) * TAU)));
+    }
+  }
+
+  /* `even` spaces each year evenly round its ring, instead of leaving linked papers close together.
+     Papers in `last` don't count towards that: they're about to be moved into a box. */
+  function ringLayout(nodes, { wide = 1, gap = 9, known = null, even = false, last: later = new Set() } = {}) {
     const seed = nodes.find((n) => n.isSeed);
     const papers = nodes.filter((n) => !n.isSeed);
     // Everything at the centre goes in tidy rows, with room under each for its label.
@@ -45,6 +60,7 @@
     });
     const centre = Math.max(CENTRE, Math.hypot((across * cellW - 46) / 2 / wide, ((down * cellH - 46) / 2) * wide) + 70);
     const angle = directions(papers, known);
+    if (even) evenly(papers.filter((n) => !later.has(n.id)), angle, (n) => n.year || null);
 
     // A coarse grid of what's been placed, so checking for a clash only looks nearby.
     const CELL = 100, grid = new Map(), reach = Math.max(...nodes.map((n) => Math.max(n.w, n.h))) + gap;
@@ -98,7 +114,7 @@
     // Far enough out that the newest year's tiles, whatever their size, clear the central circle.
     let r = centre + 10 + Math.max(0, ...(byYear.get(order[0]) || []).map((n) => Math.hypot(n.w, n.h) / 2)) * 0.9;
     for (const year of order) {
-      const list = byYear.get(year).sort((a, b) => b.w - a.w || a.id.localeCompare(b.id));
+      const list = byYear.get(year).sort((a, b) => later.has(a.id) - later.has(b.id) || b.w - a.w || a.id.localeCompare(b.id));
       // One tidy ring if a little extra room allows it; otherwise as many rows as it takes.
       let first = r, last = r, placed = false;
       for (let extra = 0; extra <= 160 && !placed; extra += 20) {

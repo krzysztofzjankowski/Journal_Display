@@ -161,3 +161,18 @@ test('boxes gather citing papers and keep the rest out', () => {
   assert.ok(Math.abs(places.get('P80')[0] - places.get('P60')[0] - 200) < 1);
   assert.ok(far('P34', 'P0') < far('P0', 'P60') && far('P34', 'P60') < far('P0', 'P60'));
 });
+
+test('spreading spaces each year evenly round its ring', () => {
+  const { ringLayout } = require('../js/rings.js');
+  const nodes = [{ id: 'S', isSeed: true, w: 130, h: 183, neighbours: new Set() }];
+  // Everything linked to one paper, which would otherwise pull it all to one side.
+  for (let i = 0; i < 24; i++) nodes.push({ id: 'P' + i, year: 2020 + (i % 3), subject: 'x', w: 50, h: 70, neighbours: new Set(i ? ['P0'] : []) });
+  const known = new Map(nodes.slice(1).map((n, i) => [n.id, i * 0.02]));
+  const { places } = ringLayout(nodes, { known, even: true });
+  for (const year of [2020, 2021, 2022]) {
+    const at = nodes.filter((n) => n.year === year).map((n) => Math.atan2(places.get(n.id)[1], places.get(n.id)[0])).sort((a, b) => a - b);
+    // Eight papers each, so 0.8 apart, or up to twice that where the year labels are kept clear.
+    const gaps = at.map((a, i) => (i ? a - at[i - 1] : a - at[at.length - 1] + Math.PI * 2));
+    assert.ok(Math.max(...gaps) < 1.6, 'a wide gap in ' + year + ': ' + Math.max(...gaps));
+  }
+});
