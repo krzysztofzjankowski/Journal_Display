@@ -38,6 +38,10 @@
     return force;
   }
 
+  /* A tile's width grows with how often the paper is cited: about 36 for none, 59 for 100, 98 for
+     1,000 and 158 for 10,000. It rises more and more slowly, so one famous paper can't swamp the map. */
+  const tileWidth = (citations) => 36 + 150 * (1 - Math.exp(-Math.sqrt(Math.max(0, citations)) / 60));
+
   function createMap(canvas, { onSelect, onHover, onArrange, onCentre, topSpace }) {
     const ctx = canvas.getContext('2d');
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -54,7 +58,7 @@
        the direction each paper takes when every year is showing. */
     const records = new Map();
     let rec = null;
-    const storeKey = (id) => 'citation-map-years:' + id;
+    const storeKey = (id) => 'citation-map-sized:' + id;
     const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null, centres: '' });
 
     const recordKey = () => seed.id + (grouped ? ':journals' : '');
@@ -303,15 +307,16 @@
     function placeByYear() {
       const groups = d3.groups(seen, (n) => n.year || Infinity).sort((a, b) => a[0] - b[0]);
       for (const n of nodes) if (n.hidden) { n.tx = n.x || 0; n.ty = n.y || 0; }
-      const cell = d3.max(seen, (n) => n.w) + 10, gapY = 12, gutter = 34;
+      const gapY = 12, gutter = 34;
+      for (const g of groups) { g.cell = d3.max(g[1], (n) => n.w) + 10; g.tall = d3.mean(g[1], (n) => n.h) + gapY; }
       const plan = (perRow) => {
         let x = 0, tallest = 0;
-        const cols = groups.map(([year, list]) => {
+        const cols = groups.map(({ 0: year, 1: list, cell, tall }) => {
           const across = Math.min(perRow, list.length);
           const w = across * cell;
           const rows = Math.ceil(list.length / across);
-          tallest = Math.max(tallest, rows * 98);
-          const col = { year, list, across, x: x + w / 2, w };
+          tallest = Math.max(tallest, rows * tall);
+          const col = { year, list, across, cell, x: x + w / 2, w };
           x += w + gutter;
           return col;
         });
@@ -330,7 +335,7 @@
           let y = 0;
           if (r === 0) up = down = h / 2 + gapY / 2;
           else if (r % 2) { y = down + gapY / 2 + h / 2; down += h + gapY; } else { y = -(up + gapY / 2 + h / 2); up += h + gapY; }
-          row.forEach((n, i) => { n.tx = c.x + (i - (row.length - 1) / 2) * cell; n.ty = y; });
+          row.forEach((n, i) => { n.tx = c.x + (i - (row.length - 1) / 2) * c.cell; n.ty = y; });
         });
       }
     }
@@ -346,7 +351,7 @@
       rec = recordFor(recordKey());
       onArrange(rec.arranged); onHover(null);
       for (const n of nodes) {
-        n.w = n.isSeed ? (net.nodes.some((m) => m.layer > 1) ? 130 : 104) : 46 + Math.min(38, Math.sqrt(n.citations) * 1.05);
+        n.w = n.isSeed ? 130 : tileWidth(n.citations);
         n.h = (n.w * PAGE_H) / PAGE_W;
         const o = old.get(n.id);
         if (o && o.x != null) { n.x = o.x; n.y = o.y; } else { delete n.x; delete n.y; }

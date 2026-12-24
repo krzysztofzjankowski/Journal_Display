@@ -95,7 +95,8 @@
     const order = [...byYear.keys()].sort((a, b) => (b === null ? -1 : a === null ? 1 : b - a)); // undated last, outermost
 
     const rings = [];
-    let r = centre + 72; // far enough out that tiles clear the central circle
+    // Far enough out that the newest year's tiles, whatever their size, clear the central circle.
+    let r = centre + 10 + Math.max(0, ...(byYear.get(order[0]) || []).map((n) => Math.hypot(n.w, n.h) / 2)) * 0.9;
     for (const year of order) {
       const list = byYear.get(year).sort((a, b) => b.w - a.w || a.id.localeCompare(b.id));
       // One tidy ring if a little extra room allows it; otherwise as many rows as it takes.

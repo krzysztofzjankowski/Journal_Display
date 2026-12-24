@@ -21,13 +21,18 @@
 
   /* Lays papers out in rows, returning their spots relative to the block's top-left corner. */
   function shape(papers, w, head) {
-    const cell = Math.max(...papers.map((n) => n.w)) + CELL_GAP;
-    const across = Math.max(1, Math.floor((w - CELL_GAP / 2) / cell));
+    const rows = [[]];
+    let used = CELL_GAP / 2;
+    for (const n of papers) {
+      if (rows[rows.length - 1].length && used + n.w + CELL_GAP / 2 > w) { rows.push([]); used = CELL_GAP / 2; }
+      rows[rows.length - 1].push(n); used += n.w + CELL_GAP;
+    }
     const spots = [];
     let y = head;
-    for (let i = 0; i < papers.length; i += across) {
-      const row = papers.slice(i, i + across), h = Math.max(...row.map((n) => n.h));
-      row.forEach((n, j) => spots.push([n.id, CELL_GAP / 2 + (j + 0.5) * cell - CELL_GAP / 4, y + h / 2]));
+    for (const row of rows) {
+      const h = Math.max(...row.map((n) => n.h));
+      let x = CELL_GAP / 2;
+      for (const n of row) { spots.push([n.id, x + n.w / 2, y + h / 2]); x += n.w + CELL_GAP; }
       y += h + CELL_GAP;
     }
     return { w, h: y, spots };
@@ -82,7 +87,7 @@
 
     for (const { name, papers } of shared) {
       // Bigger journals get more columns, so blocks stay wider than they are tall.
-      const cell = Math.max(...papers.map((n) => n.w)) + CELL_GAP;
+      const cell = papers.reduce((t, n) => t + n.w, 0) / papers.length + CELL_GAP;
       const span = Math.max(1, Math.min(3, columns, Math.round((Math.sqrt(papers.length * 1.7) * cell) / col)));
       const w = span * col + (span - 1) * gap;
       const head = (linesFor(`${name} (${papers.length})`, w * k) * LINE + 5) / k;
