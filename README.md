@@ -22,9 +22,9 @@ Each paper is drawn as a small front page: journal, year, title, authors, the fi
 - **Linear:** papers are grouped by publication year, with the most cited nearest the middle.
 - The band across the top shows the year: darker is newer. Larger pages are cited more.
 
-## Layers
+## Network layers
 
-The **Layers** slider sets how many citation steps out from your article the map goes.
+The **Network Layers** slider sets how many citation steps out from your article the map goes.
 
 1. Papers citing your article.
 2. Adds papers citing those.
