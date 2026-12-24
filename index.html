@@ -6,7 +6,7 @@
 <title>Citation map</title>
 <meta name="description" content="Enter a journal article and see a network map of the papers that cite it.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 16 5 6M16 16l11-8M16 16l5 12' stroke='%23537' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23c42a5c'/%3E%3Ccircle cx='5' cy='6' r='3' fill='%23357'/%3E%3Ccircle cx='27' cy='8' r='4' fill='%23357'/%3E%3Ccircle cx='21' cy='28' r='3' fill='%23357'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=37">
+<link rel="stylesheet" href="style.css?v=38">
 </head>
 <body class="starting">
 
@@ -32,12 +32,13 @@
   </header>
 
   <section id="stage" aria-label="Map">
-    <canvas id="map" role="img" aria-label="Network map of citing papers, in rings by year with the newest nearest the middle. The same papers are listed beside it."></canvas>
+    <canvas id="map" role="img" aria-label="Map of citing papers. The same papers are listed beside it."></canvas>
     <div class="tools">
     <div id="controls">
     <fieldset class="layout"><legend class="sr">Arrange by</legend>
       <label><input type="radio" name="layout" value="network" checked><span>Network</span></label>
       <label><input type="radio" name="layout" value="timeline"><span>Linear</span></label>
+      <label title="Each connected group of papers in a block of its own"><input type="radio" name="layout" value="groups"><span>Groups</span></label>
     </fieldset>
     <div class="depth" id="depth-control">
       <label for="depth">Network Layers</label>
@@ -100,6 +101,12 @@
       <h2 id="stats-title">Network and Cluster Characteristics</h2>
       <p id="stats-scope"></p>
     </section>
+    <section id="about-groups" hidden>
+      <h3>What is a group?</h3>
+      <p>A group is a set of papers joined by citations, directly or through other papers. If A cites B, and C also cites B, all three are in one group.</p>
+      <p>Citations of the central article don’t count, as nearly every paper here cites it. Papers with no other links are under Unlinked.</p>
+      <p>One citation is enough to join two groups, so papers in a large group may have little in common. Groups can change as you load papers or move the sliders.</p>
+    </section>
     <section id="shared" class="off">
       <h3>Citations in Common</h3>
       <p id="shared-note" role="status"></p>
@@ -107,6 +114,7 @@
     </section>
     <section><h3>Network</h3><dl id="stats-network"></dl></section>
     <section><h3>Clusters</h3><p id="stats-cluster-note"></p><dl id="stats-clusters"></dl></section>
+    <section><h3>Connected groups</h3><p>Sets of papers joined by any chain of citations. The Groups tab shows each one apart.</p><dl id="stats-groups"></dl></section>
     <section id="stats-top-section"><h3>Most cited here</h3><ol id="stats-top"></ol></section>
   </aside>
 </div>
@@ -121,17 +129,17 @@
   </form>
 </dialog>
 
-<script src="vendor/d3.min.js?v=37"></script>
-<script src="js/identify.js?v=37"></script>
-<script src="js/openalex.js?v=37"></script>
-<script src="js/network.js?v=37"></script>
-<script src="js/stats.js?v=37"></script>
-<script src="js/rings.js?v=37"></script>
-<script src="js/journals.js?v=37"></script>
-<script src="js/boxes.js?v=37"></script>
-<script src="js/groups.js?v=37"></script>
-<script src="js/tile.js?v=37"></script>
-<script src="js/map.js?v=37"></script>
-<script src="js/app.js?v=37"></script>
+<script src="vendor/d3.min.js?v=38"></script>
+<script src="js/identify.js?v=38"></script>
+<script src="js/openalex.js?v=38"></script>
+<script src="js/network.js?v=38"></script>
+<script src="js/stats.js?v=38"></script>
+<script src="js/rings.js?v=38"></script>
+<script src="js/journals.js?v=38"></script>
+<script src="js/boxes.js?v=38"></script>
+<script src="js/groups.js?v=38"></script>
+<script src="js/tile.js?v=38"></script>
+<script src="js/map.js?v=38"></script>
+<script src="js/app.js?v=38"></script>
 </body>
 </html>

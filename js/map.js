@@ -49,7 +49,7 @@
     const ctx = canvas.getContext('2d');
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
     let nodes = [], links = [], seen = [], seenLinks = [], seed = null, byId = new Map();
-    let layout = 'network', grouped = false, selected = null, hovered = null, matches = null;
+    let layout = 'network', byJournal = false, selected = null, hovered = null, matches = null;
     let transform = d3.zoomIdentity, width = 0, height = 0, theme = {}, touched = false;
     let years = [2000, 2020], columns = [], colour = null, labelOrder = [], queued = false;
     let dragged = null, gliding = false, views = {};
@@ -68,9 +68,10 @@
     const storeKey = (id) => 'citation-map-sized:' + id;
     const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null, centres: '', boxes: [], rest: new Map(), tidy: false, spread: false, widths: new Map() });
 
-    const recordKey = () => seed.id + (grouped ? ':' + grouped : '');
-    const mode = () => (layout === 'timeline' ? 'timeline' : grouped || 'rings'); // `grouped` is false, 'journals' or 'groups'
-    const inBlocks = () => layout === 'network' && !!grouped;
+    // `layout` is the view chosen: 'network', 'timeline' or 'groups'. The network can be in rings or by journal.
+    const mode = () => (layout !== 'network' ? layout : byJournal ? 'journals' : 'rings');
+    const inBlocks = () => mode() === 'journals' || mode() === 'groups';
+    const recordKey = () => seed.id + (inBlocks() ? ':' + mode() : '');
 
     function recordFor(id) {
       if (!records.has(id)) {
@@ -93,7 +94,7 @@
 
     /* Notes the current places, or where tiles are heading if they're on their way. */
     function remember() {
-      if (!rec || layout !== 'network' || !nodes.length || nodes[0].x == null) return;
+      if (!rec || layout === 'timeline' || !nodes.length || nodes[0].x == null) return;
       for (const n of nodes) {
         if (n === visitor) continue; // its new place isn't settled yet
         if (!inLayout(n) || (rec.spread && !laid.has(n.id) && !rec.places.has(n.id))) continue; // keeps the place it had when its year was last showing
@@ -151,7 +152,7 @@
       sim.alphaTarget(0).stop();
       clearForces(); // the last layout's forces may point at places these tiles don't have
       for (const n of nodes) { n.fx = n.fy = null; n.vx = n.vy = 0; }
-      if (layout === 'network') arrangeNetwork(); else {
+      if (layout !== 'timeline') arrangeNetwork(); else {
         placeByYear();
         for (const n of nodes) { n.goal = [n.tx, n.ty]; if (n.x == null) [n.x, n.y] = n.goal; }
         sim.nodes(nodes);
@@ -191,7 +192,7 @@
         for (const b of rec.blocks) if (!now.has(name(b.ids))) for (const id of b.ids) rec.moved.delete(id);
         if (!sameSets && rec.arranged && !rec.moved.size) { rec.arranged = false; onArrange(false); try { sessionStorage.removeItem(storeKey(recordKey())); } catch { /* storage blocked */ } }
       }
-      const sameRings = grouped ? sameSets : rec.centre && rec.rings.length === ringYears.size && rec.rings.every((r) => ringYears.has(r.year));
+      const sameRings = inBlocks() ? sameSets : rec.centre && rec.rings.length === ringYears.size && rec.rings.every((r) => ringYears.has(r.year));
       if (rec.arranged && sameRings && sameCentres && placed.every((n) => rec.places.has(n.id) && n.w <= (rec.widths.get(n.id) || 0) + 0.1)) {
         // Everything has a place in the layout someone made: go back to it.
         for (const n of placed) { n.goal = rec.places.get(n.id).slice(); if (n.x == null) [n.x, n.y] = n.goal; }
@@ -207,7 +208,7 @@
       let places;
       const room = { width: Math.max(300, width - 48), height: Math.max(260, height - topSpace() - 100) };
       if (sets) ({ places, blocks: rec.blocks } = groupLayout(placed, sets, room));
-      else if (grouped) ({ places, blocks: rec.blocks } = journalLayout(nodes, room));
+      else if (inBlocks()) ({ places, blocks: rec.blocks } = journalLayout(nodes, room));
       else {
         const anglesOf = (spots) => new Map([...spots].filter(([id]) => id !== seed.id).map(([id, [x, y]]) => [id, Math.atan2(y * wide, x / wide)]));
         const all = placed.length === nodes.length;
@@ -221,9 +222,9 @@
       rec.wide = wide;
 
       const liveHubs = new Set(liveBoxes().map((b) => b.hub));
-      const held = rec.arranged ? placed.filter((n) => rec.moved.has(n.id) && rec.places.has(n.id) && (grouped || !n.isSeed) && (liveHubs.has(n.id) || !rec.boxes.some((b) => b.hub === n.id && !b.moved))) : [];
+      const held = rec.arranged ? placed.filter((n) => rec.moved.has(n.id) && rec.places.has(n.id) && (inBlocks() || !n.isSeed) && (liveHubs.has(n.id) || !rec.boxes.some((b) => b.hub === n.id && !b.moved))) : [];
       for (const n of placed) n.goal = places.get(n.id);
-      if (!grouped && liveBoxes().length) {
+      if (!inBlocks() && liveBoxes().length) {
         const at = new Map(placed.map((n) => [n.id, n.goal]));
         for (const n of held) {
           const [x, y] = rec.places.get(n.id), was = before.mids.get(yearOf(n)), by = was ? rec.mids.get(yearOf(n)) / was : 1;
@@ -242,10 +243,10 @@
       // The rings or blocks may have shifted to fit new papers. Tiles someone moved shift with them.
       const blockOf = (blocks, id) => blocks.find((b) => b.ids.includes(id));
       for (const n of placed) { n.home = n.goal; [n.x, n.y] = n.home; }
-      if (!grouped) for (const n of placed) if (n.isSeed) [n.fx, n.fy] = n.home;
+      if (!inBlocks()) for (const n of placed) if (n.isSeed) [n.fx, n.fy] = n.home;
       for (const n of held) {
         const [x, y] = rec.places.get(n.id);
-        if (grouped) {
+        if (inBlocks()) {
           const was = blockOf(before.blocks, n.id), now = blockOf(rec.blocks, n.id);
           n.home = was && now ? [x + now.x + now.w / 2 - was.x - was.w / 2, y + now.y + now.h / 2 - was.y - was.h / 2] : [x, y];
         } else {
@@ -590,9 +591,9 @@
       const dim = (focus && !dragged) || matches ? 0.3 : 1;
       // With more than one article at the centre, links to the added ones stand out from the first's.
       const toAdded = (l) => l.spoke && l.source !== seed && l.target !== seed;
-      const split = mode() === 'groups'; // lines to a central article would join the groups up again
-      if (!split) stroke(seenLinks.filter((l) => l.spoke && !toAdded(l)), theme.edge, 0.35 * dim, 0.7);
-      if (!split) stroke(seenLinks.filter(toAdded), theme.seed, 0.3 * dim, 0.9);
+      const apart = mode() === 'groups'; // lines to a central article would join the groups up again
+      if (!apart) stroke(seenLinks.filter((l) => l.spoke && !toAdded(l)), theme.edge, 0.35 * dim, 0.7);
+      if (!apart) stroke(seenLinks.filter(toAdded), theme.seed, 0.3 * dim, 0.9);
       const between = seenLinks.filter((l) => !l.spoke);
       // The more lines there are, the fainter each one is.
       const faint = Math.min(0.8, 14 / Math.sqrt(between.length || 1)) * (layout === 'timeline' ? 0.55 : mode() === 'journals' ? 0.5 : 1);
@@ -649,8 +650,8 @@
         ctx.fillStyle = style; ctx.globalAlpha = alpha; ctx.fill(); ctx.globalAlpha = 1;
       };
       const arrows = (about) => {
-        if (!split) heads(seenLinks.filter((l) => l.spoke && !toAdded(l)), theme['edge-strong'], 0.8 * dim, Math.min(7, 3 + k * 8), true);
-        if (!split) heads(seenLinks.filter(toAdded), theme.seed, 0.6 * dim, Math.min(7, 3 + k * 8), true);
+        if (!apart) heads(seenLinks.filter((l) => l.spoke && !toAdded(l)), theme['edge-strong'], 0.8 * dim, Math.min(7, 3 + k * 8), true);
+        if (!apart) heads(seenLinks.filter(toAdded), theme.seed, 0.6 * dim, Math.min(7, 3 + k * 8), true);
         heads(between, theme['ink-soft'], 0.85 * dim, Math.min(9, 5 + k * 6));
         if (about) heads(seenLinks.filter((l) => l.target === about || (dragged && l.source === about)), theme.ink, about.isSeed ? 0.3 : 1, 9);
       };
@@ -663,12 +664,12 @@
       ctx.restore();
       if (inBlocks()) {
         placeBoxButton();
-        paintLabels(focus, split ? on : (n) => n === focus || n.isSeed, // journal names matter more than papers'
+        paintLabels(focus, apart ? on : (n) => n === focus || n.isSeed, // journal names matter more than papers'
           k, paintBlockNames());
         return;
       }
       placeBoxButton();
-      const names = layout === 'network' ? ringNames() : [];
+      const names = layout !== 'timeline' ? ringNames() : [];
       paintLabels(focus, on, k, names.map(({ x, y, w }) => [x - w / 2, y - 8, x + w / 2, y + 8]));
       paintRingNames(names);
     }
@@ -978,7 +979,7 @@
     // Attached before zoom, so pressing on a tile moves it and pressing on empty space moves the map.
     let from = null;
     d3.select(canvas).call(d3.drag().container(canvas).clickDistance(4)
-      .filter((e) => layout === 'network' && !e.ctrlKey && !e.button)
+      .filter((e) => layout !== 'timeline' && !e.ctrlKey && !e.button)
       .subject((e) => {
         const n = pick(e.x, e.y);
         // On a touchscreen, tap a tile first, so swiping and pinching still move the map.
@@ -1037,7 +1038,7 @@
     return {
       setData, fit: () => { touched = false; fit(true); },
       setLayout(l) { if (l !== layout) switchTo(() => { layout = l; }); },
-      setGrouped(on) { if (on !== grouped) switchTo(() => { grouped = on; }); },
+      setByJournal(on) { if (on !== byJournal) switchTo(() => { byJournal = on; }); },
       /* Spreads the papers showing around the whole circle, closing the gaps hidden ones left. */
       spread() {
         if (mode() !== 'rings' || !seed) return;
@@ -1055,7 +1056,7 @@
         records.set(recordKey(), blank());
         rec = records.get(recordKey());
         views = {}; touched = false; onArrange(false);
-        if (layout === 'network') applyForces();
+        if (layout !== 'timeline') applyForces();
       },
       sendBack,
       select(n) { selected = n; draw(); },

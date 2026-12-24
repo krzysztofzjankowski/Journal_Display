@@ -1,4 +1,4 @@
-/* Works out where papers go when the network is split into its connected groups: a block for each
+/* Works out where papers go in the Groups view: a block for each
    group, biggest first, with linked papers close together inside it. Papers linked to nothing
    share a last block. Pure geometry; no drawing here. */
 (function (root) {
@@ -88,7 +88,7 @@
   function pack(parts, centre, k, shape) {
     const gap = GAP / k, head = HEAD / k, least = parts.length <= 20 ? NAME / k : 0;
     const boxes = [...parts.filter((p) => p.papers.length > 3), centre, ...parts.filter((p) => p.papers.length <= 3)]
-      .map((p) => ({ p, w: Math.max(p.w, p.seeds ? 0 : least), h: p.h + (p.seeds ? 24 / k : head) }));
+      .map((p) => ({ p, w: Math.max(p.w, p.seeds ? 134 / k : least), h: p.h + (p.seeds ? 24 / k : head) }));
     const set = [];
     const free = (x, y, b) => !set.some((o) => x < o.x + o.w + gap - 0.01 && x + b.w + gap - 0.01 > o.x && y < o.y + o.h + gap - 0.01 && y + b.h + gap - 0.01 > o.y);
     let x0 = 0, y0 = 0, x1 = 0, y1 = 0;

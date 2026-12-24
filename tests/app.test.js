@@ -222,7 +222,7 @@ test('the key development paper needs a sparse network and 1,000 citing papers',
   assert.equal(keyDevelopment({ density: 0, top: [] }, 5000), null);
 });
 
-test('splitting gives each connected group a block of its own', () => {
+test('the Groups view gives each connected group a block of its own', () => {
   const { groupLayout } = require('../js/groups.js');
   const { connectedGroups } = require('../js/stats.js');
   const p = (id, references) => ({ id, references, year: 2010, citations: 0, authors: [], title: id });
