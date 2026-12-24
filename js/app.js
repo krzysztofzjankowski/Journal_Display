@@ -420,6 +420,9 @@
   $('clusters').onclick = () => {
     state.clusters = !state.clusters;
     $('clusters').setAttribute('aria-pressed', String(state.clusters));
+    if (state.clusters && $('group').checked) { $('group').checked = false; map.setGrouped(false); } // clusters have their own layout
+    if (state.net) markHidden();
+    map.setClustered(state.clusters);
     if (state.net) hidePapers(true);
   };
   // Each dot stops at the other, so they can meet on a single year but not cross. Dragging from

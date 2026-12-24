@@ -136,3 +136,30 @@ test('only shows clusters', () => {
   hideUnclustered(net);
   assert.deepEqual(showing(), ['S']);
 });
+
+test('clusters hold a paper and those citing it, with shared papers between', () => {
+  const { clusterLayout, findClusters } = require('../js/clusters.js');
+  const p = (id, references) => ({ id, references, citations: 1, authors: [], title: id });
+  const papers = [p('A', ['S']), p('B', ['S']), p('LONE', ['S'])];
+  for (let i = 0; i < 9; i++) papers.push(p('a' + i, ['S', 'A']), p('b' + i, ['S', 'B']));
+  papers.push(p('AB', ['S', 'A', 'B']));
+  const net = buildNetwork(p('S', []), [papers]);
+  hideUnclustered(net);
+  const nodes = net.nodes.filter((n) => !n.hidden);
+  for (const n of nodes) { n.w = n.isSeed ? 130 : 60; n.h = n.w * 1.41; }
+  const { clusters } = findClusters(nodes.filter((n) => !n.isSeed));
+  assert.deepEqual(clusters.map((c) => [c.hub, c.ids.length]), [['A', 11], ['B', 11]]);
+  assert.notEqual(clusters[0].colour, clusters[1].colour);
+  const { places, centre } = clusterLayout(nodes, { aspect: 1.4 });
+  assert.equal(places.size, nodes.length);
+  const far = (a, b) => Math.hypot(places.get(a)[0] - places.get(b)[0], places.get(a)[1] - places.get(b)[1]);
+  for (let i = 0; i < 9; i++) assert.ok(far('a' + i, 'A') < far('a' + i, 'B'));
+  assert.ok(far('AB', 'A') < far('A', 'B') && far('AB', 'B') < far('A', 'B'));
+  for (const a of nodes) {
+    if (!a.isSeed) assert.ok(Math.hypot(...places.get(a.id)) > centre);
+    for (const b of nodes) if (a !== b) {
+      const [ax, ay] = places.get(a.id), [bx, by] = places.get(b.id);
+      assert.ok(Math.abs(ax - bx) >= (a.w + b.w) / 2 || Math.abs(ay - by) >= (a.h + b.h) / 2, a.id + ' overlaps ' + b.id);
+    }
+  }
+});
