@@ -824,12 +824,11 @@
     function paintBoxes(boxes, focus) {
       ctx.save();
       ctx.translate(transform.x, transform.y); ctx.scale(transform.k, transform.k);
-      for (const b of boxes) {
-        const path = outline(b), hue = theme['box-' + (b.colour + 1)], about = !focus || dragged || b.n === focus || b.ids.includes(focus.id);
-        ctx.fillStyle = theme.stage; ctx.globalAlpha = 0.85; ctx.fill(path); // quietens the rings behind
-        ctx.fillStyle = hue; ctx.globalAlpha = about ? 0.16 : 0.05; ctx.fill(path);
-        ctx.strokeStyle = hue; ctx.globalAlpha = about ? 1 : 0.3; ctx.lineWidth = 2 / transform.k; ctx.stroke(path);
-      }
+      const all = boxes.map((b) => ({ path: outline(b), hue: theme['box-' + (b.colour + 1)], about: !focus || dragged || b.n === focus || b.ids.includes(focus.id) }));
+      // Lines go on last, so where boxes overlap every colour still shows.
+      ctx.fillStyle = theme.stage; ctx.globalAlpha = 0.85; for (const { path } of all) ctx.fill(path); // quietens the rings behind
+      for (const { path, hue, about } of all) { ctx.fillStyle = hue; ctx.globalAlpha = about ? 0.16 : 0.05; ctx.fill(path); }
+      for (const { path, hue, about } of all) { ctx.strokeStyle = hue; ctx.globalAlpha = about ? 1 : 0.3; ctx.lineWidth = 2 / transform.k; ctx.stroke(path); }
       ctx.restore();
     }
 
