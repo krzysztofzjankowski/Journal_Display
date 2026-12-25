@@ -15,6 +15,13 @@
     return groups.sort((a, b) => b.length - a.length);
   }
 
+  /* The papers cited most by the others showing, each with the ones citing it: `most` of them. */
+  function topClusters({ nodes, byId }, most = 5) {
+    const shown = (n) => !n.isSeed && !n.hidden;
+    return nodes.filter(shown).map((paper) => ({ paper, citers: [...paper.citedBy].map((id) => byId.get(id)).filter(shown) }))
+      .filter((c) => c.citers.length).sort((a, b) => b.citers.length - a.citers.length || b.paper.citations - a.paper.citations).slice(0, most);
+  }
+
   /* A cluster is a paper cited by at least `least` of the others showing, with the ones citing it. */
   function networkStats({ nodes, byId }, least = 1) {
     const centres = nodes.filter((n) => n.isSeed);
@@ -37,6 +44,7 @@
     const ranked = papers.filter((n) => citers.get(n.id).length).sort((a, b) => citers.get(b.id).length - citers.get(a.id).length || b.citations - a.citations);
     const hubs = ranked.filter((n) => citers.get(n.id).length >= least), cites = new Map();
     for (const h of hubs) for (const id of citers.get(h.id)) cites.set(id, (cites.get(id) || 0) + 1);
+    const top = topClusters({ nodes, byId });
     const years = papers.map((n) => n.year).filter(Boolean).sort((a, b) => a - b);
     return {
       papers: count, loaded: nodes.filter((n) => !n.isSeed).length, centres: centres.length,
@@ -52,7 +60,8 @@
       clustering: open ? closed / open : 0,
       // Papers showing that cite every article at the centre.
       citingAllCentres: papers.filter((n) => centres.every((c) => c.citedBy.has(n.id))).length,
-      top: ranked.slice(0, 5).map((n) => ({ paper: n, citers: citers.get(n.id).length })),
+      top: top.map((c) => ({ paper: c.paper, citers: c.citers.length })),
+      inTop: new Set(top.flatMap((c) => [c.paper, ...c.citers])).size,
     };
   }
 
@@ -64,6 +73,6 @@
     return total >= 1000 && sparse && s.top.length ? s.top[0] : null;
   }
 
-  root.stats = { networkStats, connectedGroups, keyDevelopment };
-  if (typeof module !== 'undefined') module.exports = { networkStats, connectedGroups, keyDevelopment };
+  root.stats = { networkStats, connectedGroups, topClusters, keyDevelopment };
+  if (typeof module !== 'undefined') module.exports = { networkStats, connectedGroups, topClusters, keyDevelopment };
 })(typeof window !== 'undefined' ? window : globalThis);

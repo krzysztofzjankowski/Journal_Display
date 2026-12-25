@@ -6,7 +6,7 @@
 <title>Citation map</title>
 <meta name="description" content="Enter a journal article and see a network map of the papers that cite it.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 16 5 6M16 16l11-8M16 16l5 12' stroke='%23537' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23c42a5c'/%3E%3Ccircle cx='5' cy='6' r='3' fill='%23357'/%3E%3Ccircle cx='27' cy='8' r='4' fill='%23357'/%3E%3Ccircle cx='21' cy='28' r='3' fill='%23357'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=40">
+<link rel="stylesheet" href="style.css?v=41">
 </head>
 <body class="starting">
 
@@ -42,6 +42,7 @@
       <label><input type="radio" name="layout" value="network" checked><span>Network</span></label>
       <label><input type="radio" name="layout" value="timeline"><span>Linear</span></label>
       <label title="Each connected group of papers in a block of its own"><input type="radio" name="layout" value="groups"><span>Groups</span></label>
+      <label title="The five papers cited most by others here, each with the papers citing it"><input type="radio" name="layout" value="clusters"><span>Clusters</span></label>
     </fieldset>
     <div class="depth" id="depth-control">
       <label for="depth">Network Layers</label>
@@ -64,7 +65,7 @@
       <output id="size-value" for="size">All</output>
     </div>
     <label class="group" id="group-control"><input type="checkbox" id="group"><span>Group by journal</span></label>
-    <p id="ungrouped" title="Papers that neither cite nor are cited by others here" hidden></p>
+    <p id="left-out" hidden></p>
     </div>
     <p id="status" class="status" role="status"></p>
     </div>
@@ -111,6 +112,12 @@
       <p>Citations of the central article don’t count, as nearly every paper here cites it. Papers with no other links are counted as not grouped, and aren’t shown.</p>
       <p>One citation is enough to join two groups, so papers in a large group may have little in common. Groups can change as you load papers or move the sliders.</p>
     </section>
+    <section id="about-clusters" hidden>
+      <h3>What is a cluster?</h3>
+      <p>A cluster is one paper with the papers here that cite it directly. This view shows the clusters of the five papers under “Most cited here”, each named after its main paper. The number is how many papers cite it.</p>
+      <p>Clusters can overlap. A paper citing two of the five appears once, outlined in both colours.</p>
+      <p>The central article isn’t shown, as nearly every paper here cites it.</p>
+    </section>
     <section id="shared" class="off">
       <h3>Citations in Common</h3>
       <p id="shared-note" role="status"></p>
@@ -133,17 +140,18 @@
   </form>
 </dialog>
 
-<script src="vendor/d3.min.js?v=40"></script>
-<script src="js/identify.js?v=40"></script>
-<script src="js/openalex.js?v=40"></script>
-<script src="js/network.js?v=40"></script>
-<script src="js/stats.js?v=40"></script>
-<script src="js/rings.js?v=40"></script>
-<script src="js/journals.js?v=40"></script>
-<script src="js/boxes.js?v=40"></script>
-<script src="js/groups.js?v=40"></script>
-<script src="js/tile.js?v=40"></script>
-<script src="js/map.js?v=40"></script>
-<script src="js/app.js?v=40"></script>
+<script src="vendor/d3.min.js?v=41"></script>
+<script src="js/identify.js?v=41"></script>
+<script src="js/openalex.js?v=41"></script>
+<script src="js/network.js?v=41"></script>
+<script src="js/stats.js?v=41"></script>
+<script src="js/rings.js?v=41"></script>
+<script src="js/journals.js?v=41"></script>
+<script src="js/boxes.js?v=41"></script>
+<script src="js/groups.js?v=41"></script>
+<script src="js/clusters.js?v=41"></script>
+<script src="js/tile.js?v=41"></script>
+<script src="js/map.js?v=41"></script>
+<script src="js/app.js?v=41"></script>
 </body>
 </html>

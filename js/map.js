@@ -3,9 +3,10 @@
   const { shortCite } = root.network;
   const { ringLayout } = root.rings;
   const { journalLayout } = root.journals;
-  const { boxLayout } = root.boxes;
+  const { boxLayout, nameSpot } = root.boxes;
+  const { clusterLayout, ownTiles } = root.clusters;
   const { groupLayout } = root.groups;
-  const { connectedGroups } = root.stats;
+  const { connectedGroups, topClusters } = root.stats;
   const { PAGE_W, PAGE_H, drawTile } = root.tile;
   const PREVIEW_BELOW = 190; // tiles narrower than this on screen get a readable copy on hover
   const PREVIEW_W = 250, CITING_MIN_W = 118; // screen widths of those copies
@@ -68,17 +69,17 @@
     const storeKey = (id) => 'citation-map-sized:' + id;
     const blank = () => ({ places: new Map(), moved: new Set(), rings: [], centre: 0, blocks: [], arranged: false, wide: 1, mids: new Map(), angles: null, centres: '', boxes: [], rest: new Map(), tidy: false, spread: false, widths: new Map() });
 
-    // `layout` is the view chosen: 'network', 'timeline' or 'groups'. The network can be in rings or by journal.
+    // `layout` is the view chosen: 'network', 'timeline', 'groups' or 'clusters'. The network can be in rings or by journal.
     const mode = () => (layout !== 'network' ? layout : byJournal ? 'journals' : 'rings');
     const inBlocks = () => mode() === 'journals' || mode() === 'groups';
-    const recordKey = () => seed.id + (inBlocks() ? ':' + mode() : '');
+    const recordKey = () => seed.id + (inBlocks() || mode() === 'clusters' ? ':' + mode() : '');
 
     function recordFor(id) {
       if (!records.has(id)) {
         const r = blank();
         try {
           const kept = JSON.parse(sessionStorage.getItem(storeKey(id)));
-          if (kept) Object.assign(r, { arranged: true, spread: !!kept.spread, tidy: !!kept.tidy, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, centres: kept.centres || '', boxes: (kept.boxes || []).map(([hub, pins, colour = 0, moved = false]) => ({ hub, pins: new Map(pins), colour, moved })), rest: new Map(kept.rest), widths: new Map(kept.widths), blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
+          if (kept) Object.assign(r, { arranged: true, spread: !!kept.spread, tidy: !!kept.tidy, wide: kept.wide, rings: kept.rings, centre: kept.centre || 0, centres: kept.centres || '', boxes: (kept.boxes || []).map(([hub, pins, colour = 0, moved = false, name]) => ({ hub, pins: new Map(pins), colour, moved, name })), rest: new Map(kept.rest), widths: new Map(kept.widths), blocks: kept.blocks || [], moved: new Set(kept.moved), places: new Map(kept.places), mids: new Map(kept.mids || kept.rings.map((b) => [b.year, b.mid])) });
         } catch { /* storage blocked or unreadable: start fresh */ }
         records.set(id, r);
       }
@@ -90,7 +91,7 @@
     const yearOf = (n) => n.year || null;
     let ringYears = new Set(), laid = new Set(); // laid: the papers given places last time
     const yearsShowing = () => new Set(nodes.filter((n) => !n.hidden && !n.isSeed).map(yearOf));
-    const inLayout = (n) => (mode() === 'groups' ? seenSet.has(n) : mode() !== 'rings' || n.isSeed || (ringYears.has(yearOf(n)) && !(rec.spread && n.hidden && !rec.places.has(n.id))));
+    const inLayout = (n) => (mode() === 'groups' || mode() === 'clusters' ? seenSet.has(n) : mode() !== 'rings' || n.isSeed || (ringYears.has(yearOf(n)) && !(rec.spread && n.hidden && !rec.places.has(n.id))));
 
     /* Notes the current places, or where tiles are heading if they're on their way. */
     function remember() {
@@ -103,7 +104,7 @@
         rec.widths.set(n.id, Math.round(n.w * 10) / 10);
       }
       if (!rec.arranged) return;
-      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ spread: rec.spread, tidy: rec.tidy, wide: rec.wide, rings: rec.rings, centre: rec.centre, centres: rec.centres, boxes: rec.boxes.map((b) => [b.hub, [...b.pins], b.colour, b.moved]), rest: [...rec.rest], widths: [...rec.widths], blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
+      try { sessionStorage.setItem(storeKey(recordKey()), JSON.stringify({ spread: rec.spread, tidy: rec.tidy, wide: rec.wide, rings: rec.rings, centre: rec.centre, centres: rec.centres, boxes: rec.boxes.map((b) => [b.hub, [...b.pins], b.colour, b.moved, b.name]), rest: [...rec.rest], widths: [...rec.widths], blocks: rec.blocks, moved: [...rec.moved], places: [...rec.places], mids: [...rec.mids] })); } catch { /* still kept in memory */ }
     }
 
     const sim = d3.forceSimulation().stop().on('tick', draw).on('end', finish);
@@ -182,16 +183,17 @@
         n.goal = n.home = [n.x, n.y];
       }
       let sets = null, sameSets = true; // the connected groups, and whether they're the ones already laid out
-      if (mode() === 'groups') {
-        sets = connectedGroups({ nodes, byId });
+      if (mode() === 'groups' || mode() === 'clusters') {
+        sets = mode() === 'groups' ? connectedGroups({ nodes, byId }) : clusters.map((c) => [c.paper, ...c.citers]);
         const name = (ids) => [...ids].sort().join(' '), had = new Set(rec.blocks.map((b) => name(b.ids)));
         const now = new Set(sets.map((g) => name(g.map((n) => n.id))));
         sameSets = had.size === now.size && [...now].every((s) => had.has(s));
         // A tile moved within a group that has since changed goes where the new layout puts it.
         for (const b of rec.blocks) if (!now.has(name(b.ids))) for (const id of b.ids) rec.moved.delete(id);
+        if (!sameSets && mode() === 'clusters') rec.moved.clear();
         if (!sameSets && rec.arranged && !rec.moved.size) { rec.arranged = false; onArrange(false); try { sessionStorage.removeItem(storeKey(recordKey())); } catch { /* storage blocked */ } }
       }
-      const sameRings = inBlocks() ? sameSets : rec.centre && rec.rings.length === ringYears.size && rec.rings.every((r) => ringYears.has(r.year));
+      const sameRings = inBlocks() || mode() === 'clusters' ? sameSets : rec.centre && rec.rings.length === ringYears.size && rec.rings.every((r) => ringYears.has(r.year));
       if (rec.arranged && sameRings && sameCentres && placed.every((n) => rec.places.has(n.id) && n.w <= (rec.widths.get(n.id) || 0) + 0.1)) {
         // Everything has a place in the layout someone made: go back to it.
         for (const n of placed) { n.goal = rec.places.get(n.id).slice(); if (n.x == null) [n.x, n.y] = n.goal; }
@@ -206,6 +208,15 @@
       const before = { mids: rec.mids, blocks: rec.blocks };
       let places;
       const room = { width: Math.max(300, width - 48), height: Math.max(260, height - topSpace() - 100) };
+      if (mode() === 'clusters') {
+        const made = clusterLayout(clusters, room);
+        rec.blocks = sets.map((g) => ({ ids: g.map((n) => n.id) })); // kept to tell when they change
+        rec.rings = []; rec.centre = 0; rec.wide = 1;
+        for (const b of rec.boxes) { b.name = made.names.get(b.hub); b.pins = new Map(); }
+        for (const n of placed) { n.goal = made.places.get(n.id); if (n.x == null) [n.x, n.y] = n.goal.map((v) => v * 0.6); }
+        sim.nodes(nodes);
+        return glide();
+      }
       if (sets) ({ places, blocks: rec.blocks } = groupLayout(sets, room));
       else if (inBlocks()) ({ places, blocks: rec.blocks } = journalLayout(nodes, room));
       else {
@@ -262,13 +273,13 @@
     /* The boxes with something to show, each with the papers now showing that cite its hub. */
     const showing = (n) => n && !n.isSeed && !n.hidden && inLayout(n);
     const citersOf = (n) => [...n.citedBy].filter((id) => showing(byId.get(id)));
-    const liveBoxes = () => (mode() !== 'rings' ? [] : rec.boxes.map((b) => ({ ...b, box: b, n: byId.get(b.hub) }))
+    const liveBoxes = () => (mode() !== 'rings' && mode() !== 'clusters' ? [] : rec.boxes.map((b) => ({ ...b, box: b, n: byId.get(b.hub) }))
       .filter((b) => showing(b.n)).map((b) => ({ ...b, ids: citersOf(b.n) })).filter((b) => b.ids.length));
 
     /* Sets every tile's goal so the boxes are packed and clear of everything else. */
     function settleBoxes(at, loose) {
-      const goals = boxLayout(nodes.filter((n) => n.isSeed || showing(n)), at, liveBoxes(),
-        (n, x, y) => Math.hypot(x / rec.wide, y * rec.wide) > rec.centre + Math.hypot(n.w, n.h) * 0.45, loose);
+      const goals = boxLayout(nodes.filter((n) => (n.isSeed && mode() === 'rings') || showing(n)), at, liveBoxes(),
+        (n, x, y) => mode() !== 'rings' || Math.hypot(x / rec.wide, y * rec.wide) > rec.centre + Math.hypot(n.w, n.h) * 0.45, loose);
       for (const [id, [x, y]] of goals) {
         const from = at.get(id);
         if (!rec.rest.has(id) && Math.hypot(x - from[0], y - from[1]) > 0.05) rec.rest.set(id, from.slice());
@@ -483,9 +494,21 @@
       return years;
     }
 
-    function listSeen() {
+    let clusters = [];
+    function listSeen(settled = true) {
       // The Groups view shows only papers in a group, not the central article or unlinked papers.
-      seen = mode() === 'groups' ? connectedGroups({ nodes, byId }).flat() : nodes.filter((n) => !n.hidden);
+      // The Clusters view shows only the most cited papers and those citing them. In both, nothing is
+      // regrouped while a slider is still moving.
+      const m = mode();
+      if (!settled && (m === 'groups' || m === 'clusters')) seen = nodes.filter((n) => !n.hidden && laid.has(n.id));
+      else if (m === 'groups') seen = connectedGroups({ nodes, byId }).flat();
+      else if (m === 'clusters') {
+        clusters = topClusters({ nodes, byId });
+        seen = [...new Set(clusters.flatMap((c) => [c.paper, ...c.citers]))];
+        const had = new Map(rec.boxes.map((b) => [b.hub, b])), kept = clusters.map((c) => had.get(c.paper.id)).filter(Boolean).map((b) => b.colour);
+        const spare = d3.range(6).filter((c) => !kept.includes(c));
+        rec.boxes = clusters.map((c) => had.get(c.paper.id) || { hub: c.paper.id, pins: new Map(), colour: spare.shift(), moved: false });
+      } else seen = nodes.filter((n) => !n.hidden);
       seenSet = new Set(seen);
       seenLinks = links.filter((l) => seenSet.has(l.source) && seenSet.has(l.target));
     }
@@ -494,7 +517,7 @@
        only appear and disappear; once it stops, the view tidies itself around what's left. */
     let tidied = new Set();
     function updateHidden(settled) {
-      listSeen();
+      listSeen(settled);
       if (hovered && !seenSet.has(hovered)) { hovered = null; onHover(null); }
       if (mode() === 'rings') {
         const now = yearsShowing();
@@ -516,7 +539,7 @@
       const back = new Set(seen.filter((n) => !tidied.has(n))), changed = back.size || seen.length !== tidied.size;
       tidied = new Set(seen);
       if (layout === 'timeline') return applyForces();
-      if (changed && mode() === 'groups') { // hiding papers can break a group up, or join two
+      if (changed && (mode() === 'groups' || mode() === 'clusters')) { // what belongs together has changed
         if (gliding) finish(); else remember();
         touched = false;
         return applyForces();
@@ -550,6 +573,9 @@
         y0 = Math.min(y0, d3.min(heads, (b) => b.y) ?? y0);
         if (mode() === 'groups') for (const b of heads) { x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
       }
+      for (const { x, y, w, h } of clusterNames(liveBoxes(), spot)) {
+        x0 = Math.min(x0, x - w / 2); x1 = Math.max(x1, x + w / 2); y0 = Math.min(y0, y - h / 2);
+      }
       if (mode() === 'rings' && rec.rings.length) { // leave room for the outermost year's label
         const shown = new Set(seen.map((n) => n.year));
         const outermost = d3.max(rec.rings.filter((r) => shown.has(r.year)), (r) => r.mid) || 0;
@@ -577,7 +603,7 @@
       const focus = hovered || (seenSet.has(selected) ? selected : null);
       const on = (n) => (matches && !n.isSeed && !matches.has(n.id) ? false : !focus || n === focus || n.isSeed || focus.citedBy.has(n.id) || dragged);
 
-      ({ timeline: paintYears, rings: paintRings, journals: paintBlocks, groups: paintBlocks })[mode()]();
+      ({ timeline: paintYears, rings: paintRings, journals: paintBlocks, groups: paintBlocks, clusters() {} })[mode()]();
       const boxes = liveBoxes();
       paintBoxes(boxes, focus);
 
@@ -669,8 +695,8 @@
         return;
       }
       placeBoxButton();
-      const names = layout !== 'timeline' ? ringNames() : [];
-      paintLabels(focus, on, k, names.map(({ x, y, w }) => [x - w / 2, y - 8, x + w / 2, y + 8]));
+      const names = mode() === 'rings' ? ringNames() : [], titles = mode() === 'clusters' ? paintClusterNames(boxes) : [];
+      paintLabels(focus, mode() === 'clusters' ? (n) => on(n) && (n === focus || boxes.some((b) => b.n === n)) : on, k, titles.length ? titles : names.map(({ x, y, w }) => [x - w / 2, y - 8, x + w / 2, y + 8]));
       paintRingNames(names);
     }
 
@@ -685,6 +711,21 @@
       ctx.restore();
     }
 
+    /* Breaks a name over up to `most` lines of width `w`, shortening it if need be but never the count after it. */
+    function fold(name, tail, w, most) {
+      const wide = (t) => ctx.measureText(t).width, lines = [''];
+      for (const word of (name + tail).split(' ')) {
+        const joined = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + word : word;
+        if (wide(joined) <= w || !lines[lines.length - 1]) lines[lines.length - 1] = joined; else lines.push(word);
+      }
+      if (lines.length > most || wide(lines[most - 1] || '') > w) {
+        let rest = lines.slice(most - 1).join(' ').slice(0, -tail.length || undefined);
+        while (rest && wide(rest + '…' + tail) > w) rest = rest.slice(0, -1);
+        lines.length = most; lines[most - 1] = rest.trimEnd() + '…' + tail;
+      }
+      return lines;
+    }
+
     /* Writes each journal's name above its papers. Returns the boxes used, so nothing else is written there. */
     function paintBlockNames() {
       const size = Math.max(11, Math.min(20, transform.k * 30)), boxes = [];
@@ -694,21 +735,13 @@
         const [x, y] = transform.apply([b.x, b.y]), w = b.w * transform.k - 12, head = b.head * transform.k;
         if (x > width || x + w < 0 || y > height || y + head < 0 || w < 24) continue;
         const most = Math.max(1, Math.min(3, Math.floor((head - 2) / (size * 1.12))));
-        const tail = ` (${b.count})`, lines = [''];
-        let name = b.name + tail;
+        let name = b.name, tail = ` (${b.count})`;
         if (mode() === 'groups' && w < 90) { // no room for a title
-          name = [name.replace(/:.*(?= \(\d+\)$)/, ''), String(b.count)].find((t) => wide(t) <= w + 8);
+          name = [name.replace(/:.*/, '') + tail, String(b.count)].find((t) => wide(t) <= w + 8);
           if (!name) continue;
+          tail = '';
         }
-        for (const word of name.split(' ')) {
-          const joined = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + word : word;
-          if (wide(joined) <= w || !lines[lines.length - 1]) lines[lines.length - 1] = joined; else lines.push(word);
-        }
-        if (lines.length > most || wide(lines[most - 1]) > w) { // shorten the name, never the count
-          let rest = lines.slice(most - 1).join(' ').slice(0, -tail.length);
-          while (rest && wide(rest + '…' + tail) > w) rest = rest.slice(0, -1);
-          lines.length = most; lines[most - 1] = rest.trimEnd() + '…' + tail;
-        }
+        const lines = tail ? fold(name, tail, w, most) : [name];
         const top = y + Math.max(2, (head - lines.length * size * 1.12) / 2);
         // Clears the citation lines from behind the name.
         ctx.fillStyle = theme.stage; ctx.globalAlpha = 0.82;
@@ -721,13 +754,41 @@
       return boxes;
     }
 
+    /* Where each cluster's name goes. It follows the tiles as they move. */
+    function clusterNames(boxes, spot = (n) => [n.x, n.y]) {
+      if (mode() !== 'clusters') return [];
+      const all = boxes.map((b) => ({ paper: b.n, citers: b.ids.map((id) => byId.get(id)), b }));
+      return all.filter((c) => c.b.name).map((c) => {
+        const tiles = ownTiles(c, all).map((n) => { const [x, y] = spot(n); return { x, y, w: n.w, h: n.h }; });
+        return { ...nameSpot(tiles, c.b.name), w: c.b.name.w, h: c.b.name.h, b: c.b };
+      });
+    }
+    /* Writes each cluster's name above it, with a bar in its colour. Returns the boxes used. */
+    function paintClusterNames(boxes) {
+      return clusterNames(boxes).map((c) => {
+        const w = c.w * transform.k, size = Math.max(11, Math.min(20, (w / 190) * 12.5)), tall = size * 1.14;
+        ctx.font = `700 ${size}px "Schibsted Grotesk", sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        const lines = fold(c.b.n.title, ` (${c.b.ids.length})`, w - 12, 3), wide = d3.max(lines, (t) => ctx.measureText(t).width);
+        const [x, bottom] = transform.apply([c.x, c.y + c.h / 2]), left = x - (wide + 12) / 2, top = bottom - lines.length * tall;
+        ctx.globalAlpha = 0.92; ctx.fillStyle = theme.stage; ctx.fillRect(left, top - 3, wide + 16, lines.length * tall + 4); ctx.globalAlpha = 1;
+        ctx.fillStyle = theme['box-' + (c.b.colour + 1)]; ctx.fillRect(left, top - 2, 4, lines.length * tall + 2);
+        ctx.fillStyle = theme.ink; ctx.globalAlpha = hovered && !dragged && hovered !== c.b.n && !c.b.ids.includes(hovered.id) ? 0.45 : 1;
+        lines.forEach((t, i) => ctx.fillText(t, left + 10, top + i * tall)); ctx.globalAlpha = 1;
+        return [left, top - 3, left + wide + 16, bottom + 1];
+      });
+    }
+
     /* The outline of a box: everything close to its papers, or to the lines joining them to the paper
        they cite. Kept until a tile in it moves. */
     const outlines = new WeakMap();
     function outline(b) {
       const spots = [b.n, ...b.ids.map((id) => byId.get(id))].map((n) => [...(gliding ? n.goal : [n.x, n.y]), n.w / 2, n.h / 2]);
+      // In the Clusters view a boundary never reaches across papers outside its cluster, or a name.
+      const mine = new Set([b.hub, ...b.ids]), where = (n) => (gliding ? n.goal : [n.x, n.y]);
+      const inWay = mode() !== 'clusters' ? [] : [...seen.filter((n) => !mine.has(n.id)).map((n) => [...where(n), n.w / 2, n.h / 2]), ...clusterNames(liveBoxes(), where).map((c) => [c.x, c.y, c.w / 2, c.h / 2])];
+      const key = [...spots, ...inWay];
       const kept = outlines.get(b.box), slack = dragged ? 3 : 0.5;
-      if (kept && kept.spots.length === spots.length && kept.spots.every((s, i) => Math.abs(s[0] - spots[i][0]) < slack && Math.abs(s[1] - spots[i][1]) < slack)) return kept.path;
+      if (kept && kept.key.length === key.length && kept.key.every((s, i) => Math.abs(s[0] - key[i][0]) < slack && Math.abs(s[1] - key[i][1]) < slack)) return kept.path;
       const CELL = 12, pad = 14 + (b.colour % 3) * 4, arm = 14, edge = pad + CELL * 2;
       const x0 = d3.min(spots, (s) => s[0] - s[2]) - edge, y0 = d3.min(spots, (s) => s[1] - s[3]) - edge;
       const cols = Math.ceil((d3.max(spots, (s) => s[0] + s[2]) + edge - x0) / CELL), rows = Math.ceil((d3.max(spots, (s) => s[1] + s[3]) + edge - y0) / CELL);
@@ -744,7 +805,8 @@
       for (const [x, y, w, h] of spots) {
         near(x - w - edge, y - h - edge, x + w + edge, y + h + edge, (px, py) => pad - Math.hypot(Math.max(0, Math.abs(px - x) - w), Math.max(0, Math.abs(py - y) - h)));
         const dx = x - hx, dy = y - hy, long = dx * dx + dy * dy;
-        if (long) near(Math.min(x, hx) - edge, Math.min(y, hy) - edge, Math.max(x, hx) + edge, Math.max(y, hy) + edge, (px, py) => {
+        const reach = Math.ceil(Math.sqrt(long) / 8), crosses = inWay.some(([ox, oy, ow, oh]) => d3.range(1, reach).some((i) => Math.abs(hx + (dx * i) / reach - ox) < ow + arm && Math.abs(hy + (dy * i) / reach - oy) < oh + arm));
+        if (long && !crosses) near(Math.min(x, hx) - edge, Math.min(y, hy) - edge, Math.max(x, hx) + edge, Math.max(y, hy) + edge, (px, py) => {
           const t = Math.max(0, Math.min(1, ((px - hx) * dx + (py - hy) * dy) / long));
           return arm - Math.hypot(px - hx - t * dx, py - hy - t * dy);
         });
@@ -755,7 +817,7 @@
         ring.pop();
         d3.line().curve(d3.curveBasisClosed).context(path)(ring); // holes are left out, so a boundary is one line
       }
-      outlines.set(b.box, { spots, path });
+      outlines.set(b.box, { key, path });
       return path;
     }
     function paintBoxes(boxes, focus) {
@@ -1058,6 +1120,7 @@
         try { sessionStorage.removeItem(storeKey(recordKey())); } catch { /* storage blocked */ }
         records.set(recordKey(), blank());
         rec = records.get(recordKey());
+        listSeen();
         views = {}; touched = false; onArrange(false);
         if (layout !== 'timeline') applyForces();
       },

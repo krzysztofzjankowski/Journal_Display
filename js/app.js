@@ -365,6 +365,14 @@
     $('key-paper').onclick = () => select(paper);
   }
 
+  /* How many papers the Groups and Clusters views leave out. */
+  let leftOut = null;
+  function showLeftOut() {
+    const view = document.querySelector('[name=layout]:checked').value, n = leftOut && leftOut[view];
+    $('left-out').hidden = n == null;
+    if (n != null) $('left-out').textContent = `${fmt(n)} ${n === 1 ? 'article is' : 'articles are'} ${view === 'groups' ? 'not grouped' : 'not in these clusters'}`;
+  }
+
   /* The right-hand column: figures for whatever the map is showing now. */
   function showStats() {
     const s = networkStats(state.net, Math.max(1, state.size));
@@ -394,7 +402,8 @@
       ['Papers bridging clusters', share(s.bridging, s.papers), 'Cite the main paper of two or more clusters'],
       ['Clustering coefficient', decimal(s.clustering, 2), 'From 0 to 1: how often two papers linked to the same paper are linked to each other'],
     ]);
-    $('ungrouped').textContent = `${fmt(s.unlinked)} ${s.unlinked === 1 ? 'article is' : 'articles are'} not grouped`;
+    leftOut = { groups: s.unlinked, clusters: s.papers - s.inTop };
+    showLeftOut();
     rows('stats-groups', [
       ['Connected groups', fmt(s.groups)],
       ['Largest connected group', share(s.largestGroup, s.papers)],
@@ -498,8 +507,9 @@
   for (const b of document.querySelectorAll('[data-example]')) b.onclick = () => { $('start-q').value = b.dataset.example; lookUp(b.dataset.example); };
   for (const r of document.querySelectorAll('[name=layout]')) r.onchange = () => {
     $('group-control').hidden = r.value !== 'network'; // journals only apply to the network
-    $('about-groups').hidden = $('ungrouped').hidden = r.value !== 'groups';
-    $('centre-key').hidden = r.value === 'groups';
+    for (const view of ['groups', 'clusters']) $('about-' + view).hidden = r.value !== view;
+    $('centre-key').hidden = r.value === 'groups' || r.value === 'clusters';
+    showLeftOut();
     showSpread();
     map.setLayout(r.value);
   };

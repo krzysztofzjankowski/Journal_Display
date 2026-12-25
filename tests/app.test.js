@@ -249,3 +249,25 @@ test('the Groups view gives each connected group a block of its own', () => {
   net.byId.get('A0').hidden = true; // breaks the big group into pieces
   assert.ok(connectedGroups(net).length > 2);
 });
+
+test('the Clusters view keeps five clusters apart and puts shared papers in both', () => {
+  const { clusterLayout } = require('../js/clusters.js');
+  const { topClusters, networkStats } = require('../js/stats.js');
+  const p = (id, references) => ({ id, references, year: 2010, citations: 0, authors: [], title: 'A title for ' + id });
+  const hubs = ['A', 'B', 'C', 'D', 'E', 'F'], papers = hubs.map((h) => p(h, ['S']));
+  hubs.forEach((h, i) => { for (let j = 0; j < 14 - i * 2; j++) papers.push(p(h + j, ['S', h])); });
+  papers.push(p('AB', ['S', 'A', 'B']), p('lone', ['S']));
+  const net = buildNetwork(p('S', []), [papers]);
+  for (const n of net.nodes) { n.w = 42 + n.citedBy.size * 4; n.h = n.w * 1.4; }
+  const top = topClusters(net), s = networkStats(net);
+  assert.deepEqual(top.map((c) => c.paper.id), ['A', 'B', 'C', 'D', 'E']);
+  assert.deepEqual(s.top.map((t) => t.citers), [15, 13, 10, 8, 6]);
+  assert.equal(s.papers - s.inTop, 6); // F, the four citing it, and the paper on its own
+  const { places } = clusterLayout(top), all = [...new Set(top.flatMap((c) => [c.paper, ...c.citers]))];
+  assert.equal(places.size, all.length); assert.equal(places.size, s.inTop);
+  for (const a of all) for (const b of all) if (a.id < b.id) {
+    const [ax, ay] = places.get(a.id), [bx, by] = places.get(b.id);
+    assert.ok(Math.abs(ax - bx) >= (a.w + b.w) / 2 || Math.abs(ay - by) >= (a.h + b.h) / 2, a.id + ' overlaps ' + b.id);
+  }
+  assert.equal(clusterLayout([]).places.size, 0);
+});

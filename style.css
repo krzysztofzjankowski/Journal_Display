@@ -106,7 +106,7 @@ header > .open-settings { margin-left: auto; }
 .layout input:checked + span { background: var(--action); color: var(--on-action); font-weight: 600; }
 .layout input:focus-visible + span { outline: 3px solid var(--seed); outline-offset: 2px; }
 .depth, .least, .years, .group { height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 10px; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
-#ungrouped { height: 38px; align-items: center; padding: 0 4px; font-weight: 600; color: var(--ink-soft); }
+#left-out { height: 38px; align-items: center; padding: 0 4px; font-weight: 600; color: var(--ink-soft); }
 .group { gap: 7px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .group input { width: 16px; height: 16px; margin: 0; accent-color: var(--action); }
 .depth label, .least label { font-weight: 600; white-space: nowrap; }
@@ -178,7 +178,7 @@ header > .open-settings { margin-left: auto; }
 
 #stats h3 { font-size: 15px; font-weight: 700; margin: 0 0 6px; }
 #stats p { font-size: 13px; color: var(--ink-soft); }
-#about-groups p + p { margin-top: 8px; }
+#about-groups p + p, #about-clusters p + p { margin-top: 8px; }
 #stats dl { margin: 0; font-size: 14px; }
 #stats p + dl { margin-top: 6px; }
 #stats dl div { display: flex; justify-content: space-between; gap: 14px; padding: 6px 0; border-top: 1px solid var(--rule); }
@@ -191,6 +191,14 @@ header > .open-settings { margin-left: auto; }
 #stats ol button:hover { background: var(--wash); }
 #stats ol button:focus-visible { outline-offset: -3px; }
 #stats ol b { font-weight: 650; }
+
+@media (max-width: 480px) { /* the zoom buttons get a row to themselves, as the views need the full width */
+  .zoom #reset { top: 0; right: 138px; }
+  .zoom #spread { top: 42px; }
+  #controls::before { width: 100% !important; }
+  #controls::before { height: 86px; }
+  #stage:has(#spread[hidden]) #controls::before { height: 44px; }
+}
 
 dialog { max-width: 440px; border: 1px solid var(--rule); border-radius: 6px; padding: 24px; background: var(--paper); color: var(--ink); }
 dialog::backdrop { background: rgb(10 25 40 / .5); }

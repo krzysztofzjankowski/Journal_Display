@@ -24,6 +24,7 @@ Each paper is drawn as a small front page: journal, year, title, authors, the fi
 - Lines have an arrowhead at the paper being cited, so they point from the citing paper to the one it cites.
 - **Linear:** papers are grouped by publication year, with the most cited nearest the middle.
 - **Groups:** each connected group is in a block of its own, with linked papers close together. Groups are numbered from the biggest down and named after the paper cited most by others in the group (or in all literature, if that's a tie). A connected group is a set of papers joined by any chain of citations, in either direction, so one citation is enough to join two groups. The central article isn't shown, nor are papers linked to no others: a count above the map says how many articles are not grouped. Groups are worked out again when you move a slider. You can drag tiles here too.
+- **Clusters:** the five papers under **Most cited here**, each inside a coloured boundary with the papers citing it and named after its title. A paper citing two of them appears once, between them and outlined in both colours. A boundary never takes in a paper that isn't in its cluster. The central article isn't shown, and a count above the map says how many articles are in none of the five. Dragging a cluster's main paper moves the whole cluster.
 - The band across the top shows the year: darker is newer. Larger tiles are cited by more of the other papers on the map, not more in all literature, so sizes change as you load papers or layers.
 
 ## Network layers

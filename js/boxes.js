@@ -39,13 +39,19 @@
     return [x, y];
   }
 
+  /* Where a box's name goes: centred above its own tiles, clear of its boundary. */
+  function nameSpot(tiles, name) {
+    const left = Math.min(...tiles.map((t) => t.x - t.w / 2)), right = Math.max(...tiles.map((t) => t.x + t.w / 2));
+    return { x: (left + right) / 2, y: Math.min(...tiles.map((t) => t.y - t.h / 2)) - 30 - name.h / 2 };
+  }
+
   /* `at` says where each tile is now. Returns where each should go: boxes packed together, papers
      in two boxes between them, and everything else left alone unless a box needs its place. `loose`
      are papers coming out of a box, which must also fit in among the ones already there. */
   function boxLayout(nodes, at, boxes, allowed = () => true, loose = new Set()) {
-    const byId = new Map(nodes.map((n) => [n.id, n])), reach = Math.max(...nodes.map((n) => Math.max(n.w, n.h))) + GAP;
+    const byId = new Map(nodes.map((n) => [n.id, n])), reach = Math.max(...nodes.map((n) => Math.max(n.w, n.h)), ...boxes.map((b) => (b.name ? b.name.w : 0))) + GAP;
     const places = new Map(), boxed = board(reach), all = board(reach);
-    const place = (n, x, y, inBox) => { places.set(n.id, [x, y]); all.put(n, x, y); if (inBox) boxed.put(n, x, y); };
+    const place = (n, x, y, inBox) => { if (n.id) places.set(n.id, [x, y]); all.put(n, x, y); if (inBox) boxed.put(n, x, y); };
     for (const n of nodes) if (n.isSeed) place(n, ...at.get(n.id), false);
 
     const hubs = new Set(boxes.map((b) => b.hub)), within = new Map();
@@ -62,15 +68,20 @@
         const [x, y] = nearest(...(pin(n) || [0, 0]), 9, (px, py) => own.clear(n, px, py));
         own.put(n, x, y); spots.push([n, x, y]);
       }
+      if (b.name) {
+        const { x, y } = nameSpot(spots.map(([n, x, y]) => ({ x, y, w: n.w, h: n.h })), b.name);
+        spots.push([b.name, x, y]);
+      }
       // The whole box goes as near as it can to where the cited paper was.
       const [cx, cy] = nearest(...at.get(b.hub), 22, (px, py) => spots.every(([n, x, y]) => allowed(n, px + x, py + y) && boxed.clear(n, px + x, py + y, MARGIN * 2)));
       for (const [n, x, y] of spots) place(n, cx + x, cy + y, true);
     }
+    const spare = boxes.some((b) => b.name) ? 18 : 0; // room for a patch of colour round each
     for (const n of shared) {
       const list = within.get(n.id), pinned = list.find((b) => b.pins && b.pins.get(n.id));
       const middle = [0, 1].map((k) => list.reduce((t, b) => t + places.get(b.hub)[k], 0) / list.length);
       const from = pinned ? [0, 1].map((k) => places.get(pinned.hub)[k] + pinned.pins.get(n.id)[k]) : middle;
-      place(n, ...nearest(...from, 12, (px, py) => allowed(n, px, py) && boxed.clear(n, px, py)), true);
+      place(n, ...nearest(...from, 12, (px, py) => allowed(n, px, py) && boxed.clear(n, px, py, spare)), true);
     }
 
     // The boundary reaches along the line to any paper that isn't packed round its hub, so keep that clear too.
@@ -92,6 +103,6 @@
     return places;
   }
 
-  root.boxes = { boxLayout, board };
-  if (typeof module !== 'undefined') module.exports = { boxLayout, board };
+  root.boxes = { boxLayout, board, nameSpot };
+  if (typeof module !== 'undefined') module.exports = { boxLayout, board, nameSpot };
 })(typeof window !== 'undefined' ? window : globalThis);
