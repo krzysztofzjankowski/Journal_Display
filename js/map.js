@@ -789,7 +789,8 @@
       const key = [...spots, ...inWay];
       const kept = outlines.get(b.box), slack = dragged ? 3 : 0.5;
       if (kept && kept.key.length === key.length && kept.key.every((s, i) => Math.abs(s[0] - key[i][0]) < slack && Math.abs(s[1] - key[i][1]) < slack)) return kept.path;
-      const CELL = 12, pad = 14 + (b.colour % 3) * 4, arm = 14, edge = pad + CELL * 2;
+      const CELL = 12, pad = mode() === 'clusters' ? 9 + b.colour * 4 : 14 + (b.colour % 3) * 4, // so both lines show round a shared paper
+         arm = 14, edge = pad + CELL * 2;
       const x0 = d3.min(spots, (s) => s[0] - s[2]) - edge, y0 = d3.min(spots, (s) => s[1] - s[3]) - edge;
       const cols = Math.ceil((d3.max(spots, (s) => s[0] + s[2]) + edge - x0) / CELL), rows = Math.ceil((d3.max(spots, (s) => s[1] + s[3]) + edge - y0) / CELL);
       const field = new Float64Array(cols * rows).fill(-CELL * 3);
